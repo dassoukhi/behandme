@@ -127,6 +127,8 @@ export interface ContractRecord {
    * sealing from before their keys had one, which their phone then countersigns; null while never sealed.
    */
   manifest_pq_signed: boolean | null;
+  /** The owner's key version the current sealing was made with; null while never sealed. */
+  sealed_owner_key_version: number | null;
   /** Owner only (empty for the others): who left, and why. */
   departures: DepartureRecord[];
   /**
@@ -253,6 +255,15 @@ export interface SealRequestBody {
 export interface CountersignBody {
   sealed_version: number;
   pq_signature: string;
+}
+
+/**
+ * The post-quantum key the owner is about to register, signed by their current keys and by itself: a countersignature
+ * is checked with it before the key is registered, so that no envelope is left without one once it is.
+ */
+export interface PendingPqKey {
+  pq_signing_public_key: string;
+  pq_key_signature: string;
 }
 
 /** What one participant may download of a sealed contract. Base64. */

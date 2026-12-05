@@ -144,10 +144,15 @@ export interface SealingRepository {
     sealedVersion: number,
     signature: Uint8Array,
   ): Promise<boolean>;
-  /** The signed manifest (canonical JSON) of each of these contracts that is sealed, and whether it is signed twice. */
+  /**
+   * The signed manifest (canonical JSON) of each of these contracts that is sealed, whether it is signed twice, and
+   * the owner's key version it was sealed with.
+   */
   manifests(
     contractIds: string[],
-  ): Promise<Map<string, { text: string; pqSigned: boolean }>>;
+  ): Promise<
+    Map<string, { text: string; pqSigned: boolean; ownerKeyVersion: number }>
+  >;
 }
 
 export interface AuditLog {

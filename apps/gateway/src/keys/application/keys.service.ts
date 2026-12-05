@@ -153,6 +153,24 @@ export class KeysService {
     return { ...current, pq };
   }
 
+  /**
+   * The post-quantum key `me` is about to add to their current keys, checked as `addPq` checks it but not stored:
+   * the countersignatures of their envelopes are checked with it first (contracts facade).
+   */
+  async pendingPq(
+    me: string,
+    keyVersion: number,
+    submission: PqSubmission,
+  ): Promise<PqKey> {
+    assertWellFormedPq(submission);
+    const current = await this.keys.find(me);
+    if (!current) throw new NotFoundError("No keys registered yet");
+    if (current.keyVersion !== keyVersion) {
+      throw new ConflictError("The keys changed meanwhile");
+    }
+    return this.signedPq(me, current, submission);
+  }
+
   /** Well-formed keys that `me` signed for this account and version, with their fingerprint. */
   private signedKeys(me: string, submission: KeySubmission) {
     assertWellFormed(submission);

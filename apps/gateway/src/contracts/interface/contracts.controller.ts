@@ -137,7 +137,7 @@ export class ContractsController {
   @HttpCode(204)
   @ApiOperation({
     summary:
-      "The owner signs, with their post-quantum key, the manifest of a sealing made before their keys had one: nothing is encrypted again. Sent again, it changes nothing.",
+      "The owner signs, with the post-quantum key they are about to add (signed by their current keys), the manifest of a sealing made before their keys had one: nothing is encrypted again. Only before the key is registered. Sent again, it changes nothing.",
   })
   @ApiResponse({ status: 204, description: "Signed" })
   @ApiResponse({
@@ -152,7 +152,7 @@ export class ContractsController {
   @ApiResponse({
     status: 409,
     description:
-      "Sealed again meanwhile, or sealed with keys the owner has since replaced",
+      "Sealed again meanwhile, sealed with keys the owner has since replaced, or the post-quantum key is already registered",
   })
   async countersign(
     @CurrentUserId() me: string,

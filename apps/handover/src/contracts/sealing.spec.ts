@@ -442,6 +442,8 @@ describe("post-quantum signatures (ML-DSA-65)", () => {
   it("keeps the owner's ML-DSA-65 signature and hands it to every participant", async () => {
     const record = await sealing.seal(OWNER, ID, withPq(), keys(true));
     expect(record.manifest_pq_signed).toBe(true);
+    // The owner's phone countersigns the sealings of its current keys only: it reads which keys made this one.
+    expect(record.sealed_owner_key_version).toBe(1);
     for (const who of [OWNER, P.accessor.user_id, P.v1.user_id]) {
       expect((await sealing.material(who, ID)).manifest_pq_signature).toBe(
         fixture.sealed.manifest_pq_signature,

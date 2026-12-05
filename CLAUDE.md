@@ -79,8 +79,11 @@ delivery order are in `docs/architecture.md`.
   people the caller trusts, and adds the participants' profiles (visibility rule) to handover's records.
   `handover/` provides `HANDOVER_CLIENT` to the modules that need it. `keys/` stores users' public end-to-end
   keys (`core.user_keys`): it checks the Ed25519 signature of a registration, and the Ed25519 and ML-DSA-65
-  signatures of its post-quantum key (`pq`, added once to a key version, `PUT /users/me/keys/pq`), with `node:crypto`
-  (Node 24, OpenSSL 3.5), and never handles a private key (protocol: the app's `docs/crypto-protocol.md`; shared fixture
+  signatures of its post-quantum key (`pq`, added once to a key version), with `node:crypto` (Node 24, OpenSSL 3.5),
+  and never handles a private key. Adding it to keys from before it (`PUT /users/me/keys/pq`, served by the contracts
+  module's `PqKeysController`) waits until every envelope sealed with those keys carries the owner's ML-DSA-65
+  signature, countersigned with the pending key (`PUT /contracts/:id/manifest-signature`, refused once the key is
+  registered) (protocol: the app's `docs/crypto-protocol.md`; shared fixture
   `apps/gateway/src/keys/testing/key-registration-v1.json`, a copy of the app's — keep them identical). A key
   reset needs a recent Clerk reverification (`fva` claim, `CurrentVerificationAge`) and puts the new keys in a
   72 h quarantine (`KEY_QUARANTINE_SECONDS_OVERRIDE` shortens it outside production only); see

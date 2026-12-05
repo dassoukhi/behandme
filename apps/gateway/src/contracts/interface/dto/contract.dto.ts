@@ -257,6 +257,14 @@ export class ContractDTO {
 
   @ApiProperty({
     description:
+      "The owner's key version the current sealing was made with; null while never sealed",
+    nullable: true,
+    type: Number,
+  })
+  sealed_owner_key_version: number | null;
+
+  @ApiProperty({
+    description:
       "Owner only (empty for the others): the participants who left, to replace by sealing again",
     type: () => [DepartureDTO],
   })

@@ -405,13 +405,16 @@ class KyselySealings implements SealingRepository {
 
   async manifests(
     contractIds: string[],
-  ): Promise<Map<string, { text: string; pqSigned: boolean }>> {
+  ): Promise<
+    Map<string, { text: string; pqSigned: boolean; ownerKeyVersion: number }>
+  > {
     if (contractIds.length === 0) return new Map();
     const rows = await this.db
       .selectFrom("envelopes")
       .select((eb) => [
         "contract_id",
         "manifest",
+        "owner_key_version",
         eb("manifest_pq_signature", "is not", null).as("pq_signed"),
       ])
       .where("contract_id", "in", contractIds)
@@ -419,7 +422,11 @@ class KyselySealings implements SealingRepository {
     return new Map(
       rows.map((r) => [
         r.contract_id,
-        { text: r.manifest, pqSigned: Boolean(r.pq_signed) },
+        {
+          text: r.manifest,
+          pqSigned: Boolean(r.pq_signed),
+          ownerKeyVersion: r.owner_key_version,
+        },
       ]),
     );
   }

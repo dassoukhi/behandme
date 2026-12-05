@@ -32,7 +32,6 @@ import { InvalidInputError } from "@lib/kernel";
 import { type KeySubmission, type RegisteredKeys } from "../domain/keys.js";
 import { fromBase64 } from "./base64.js";
 import {
-  AddPqKeyDto,
   KeyBackupBoxDto,
   KeyProofDto,
   MyKeysDto,
@@ -122,33 +121,6 @@ export class KeysController {
     @Body() body: RegisterKeysDto,
   ): Promise<MyKeysDto> {
     return newKeysDto(await this.keys.register(me, toSubmission(body)));
-  }
-
-  @Put("users/me/keys/pq")
-  @ApiOperation({
-    summary:
-      "Give the caller's registered keys their post-quantum signing key (ML-DSA-65), signed by them and by itself. Sent again, the same key is accepted; a key version never takes another one.",
-  })
-  @ApiResponse({ status: 200, type: MyKeysDto })
-  @ApiResponse({
-    status: 400,
-    description: "A malformed key, or signatures that do not verify",
-  })
-  @ApiResponse({ status: 404, description: "No keys registered yet" })
-  @ApiResponse({
-    status: 409,
-    description:
-      "The keys changed meanwhile, or already have another post-quantum key",
-  })
-  async addPq(
-    @CurrentUserId() me: string,
-    @Body() body: AddPqKeyDto,
-  ): Promise<MyKeysDto> {
-    await this.keys.addPq(me, body.key_version, {
-      signingPublicKey: fromBase64(body.pq_signing_public_key),
-      signature: fromBase64(body.pq_signature),
-    });
-    return this.myKeys(me);
   }
 
   @Post("users/me/keys/proof")

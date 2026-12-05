@@ -1,5 +1,6 @@
 import { type Kysely, sql } from "kysely";
 import {
+  ConflictError,
   InvalidInputError,
   NotFoundError,
   UnprocessableError,
@@ -674,30 +675,87 @@ describe("sealing: who may, with whose keys", () => {
     },
   );
 
-  describe("countersigning with the post-quantum key", () => {
+  describe("the post-quantum key about to be added", () => {
+    const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     const body = { sealed_version: 1, pq_signature: "AA==" };
+    /** `who` registers keys made here; what they send for the post-quantum key they are about to add. */
+    async function aboutToAddPq(who: string) {
+      const pair = keyPair();
+      await keys.register(who, pair(who, 1));
+      const pq = pair.pq(who, 1);
+      return {
+        pq_signing_public_key: b64(pq.signingPublicKey),
+        pq_key_signature: b64(pq.signature),
+      };
+    }
 
-    it("passes handover the owner's own current keys, from the database", async () => {
-      await withKeys(OWNER, ACCESSOR, VALIDATOR);
+    it("seals with it: handover checks the manifest's ML-DSA-65 signature with it", async () => {
+      const pending = await aboutToAddPq(OWNER);
+      await withKeys(ACCESSOR, VALIDATOR);
+      await contracts.seal(OWNER, contractId, { ...sealing(), ...pending });
+      const owner = handover.sealedWith?.keys.find((k) => k.user_id === OWNER);
+      expect(owner?.pq_signing_public_key).toBe(pending.pq_signing_public_key);
+      expect(handover.sealedWith?.sealing).not.toHaveProperty(
+        "pq_signing_public_key",
+      );
+    });
+
+    it("refuses one its current keys did not sign, before handover sees anything", async () => {
+      const pending = await aboutToAddPq(OWNER);
+      await withKeys(ACCESSOR, VALIDATOR);
+      const forged = Buffer.from(pending.pq_key_signature, "base64");
+      forged[0] ^= 1;
+      const changed = {
+        ...pending,
+        pq_key_signature: forged.toString("base64"),
+      };
+      await expect(
+        contracts.seal(OWNER, contractId, { ...sealing(), ...changed }),
+      ).rejects.toThrow(InvalidInputError);
+      expect(handover.sealedWith).toBeNull();
+    });
+
+    it("is added only once every envelope sealed with these keys is countersigned with it", async () => {
+      const pending = await aboutToAddPq(OWNER);
+      await withKeys(ACCESSOR, VALIDATOR);
       await contracts.seal(OWNER, contractId, sealing());
-      await contracts.countersign(OWNER, contractId, body);
-      expect(handover.countersignedWith).toEqual({
-        body,
-        ownerKey: expect.objectContaining({
-          user_id: OWNER,
-          key_version: 1,
-          pq_signing_public_key: null,
-        }),
+      await expect(contracts.addPqKey(OWNER, 1, pending)).rejects.toThrow(
+        ConflictError,
+      );
+      expect((await keys.mine(OWNER)).pq).toBeNull();
+      await contracts.countersign(OWNER, contractId, { ...body, ...pending });
+      expect(handover.countersignedWith?.ownerKey).toMatchObject({
+        user_id: OWNER,
+        pq_signing_public_key: pending.pq_signing_public_key,
       });
+      expect((await contracts.addPqKey(OWNER, 1, pending)).pq).not.toBeNull();
+    });
+
+    it("countersigns only before the key is registered, and only with it", async () => {
+      const pending = await aboutToAddPq(OWNER);
+      await withKeys(ACCESSOR, VALIDATOR);
+      await contracts.seal(OWNER, contractId, sealing());
+      await expect(
+        contracts.countersign(OWNER, contractId, body),
+      ).rejects.toThrow(InvalidInputError);
+      await contracts.countersign(OWNER, contractId, { ...body, ...pending });
+      await contracts.addPqKey(OWNER, 1, pending);
+      handover.countersignedWith = null;
+      await expect(
+        contracts.countersign(OWNER, contractId, { ...body, ...pending }),
+      ).rejects.toThrow(ConflictError);
+      expect(handover.countersignedWith).toBeNull();
     });
 
     it.each([ACCESSOR, VALIDATOR, STRANGER])(
-      "is not possible for %s",
+      "lets %s countersign nothing of the owner's",
       async (who) => {
-        await withKeys(OWNER, ACCESSOR, VALIDATOR, STRANGER);
+        await withKeys(OWNER);
+        const pending = await aboutToAddPq(who);
+        await withKeys(...[ACCESSOR, VALIDATOR].filter((id) => id !== who));
         await contracts.seal(OWNER, contractId, sealing());
         await expect(
-          contracts.countersign(who, contractId, body),
+          contracts.countersign(who, contractId, { ...body, ...pending }),
         ).rejects.toThrow(NotFoundError);
         expect(handover.countersignedWith).toBeNull();
       },

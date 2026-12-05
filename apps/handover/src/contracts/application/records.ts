@@ -23,8 +23,8 @@ export interface RecordExtras {
   claim: Claim | null;
   decisions: Decision[];
   cooldownUntil: Date | null;
-  /** Canonical JSON of the signed manifest, and whether the owner signed it with both keys, when sealed. */
-  manifest: { text: string; pqSigned: boolean } | null;
+  /** Canonical JSON of the signed manifest, whether the owner signed it with both keys, and with which key version. */
+  manifest: { text: string; pqSigned: boolean; ownerKeyVersion: number } | null;
 }
 
 /** The contracts as `me` sees them, with their open claims, in a few queries. */
@@ -91,6 +91,7 @@ export function toRecord(
       extras.manifest?.text ?? null,
     ),
     manifest_pq_signed: extras.manifest?.pqSigned ?? null,
+    sealed_owner_key_version: extras.manifest?.ownerKeyVersion ?? null,
     claim_cooldown_until: extras.cooldownUntil?.toISOString() ?? null,
     // For the owner, who chooses someone else (the log, which every participant reads, records departures too).
     departures:

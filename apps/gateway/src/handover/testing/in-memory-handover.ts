@@ -67,6 +67,7 @@ export class InMemoryHandover implements HandoverClient {
       open_claim: null,
       sealed_validators: [],
       manifest_pq_signed: null,
+      sealed_owner_key_version: null,
       claim_cooldown_until: null,
       departures: [],
     };
@@ -104,6 +105,9 @@ export class InMemoryHandover implements HandoverClient {
       accessor_id: sealing.accessor_id,
       validator_ids: sealing.validator_ids,
       manifest_pq_signed: sealing.manifest_pq_signature !== undefined,
+      sealed_owner_key_version:
+        (sealing.manifest as { owner?: { key_version?: number } }).owner
+          ?.key_version ?? 1,
     });
     return record(contract, userId);
   }

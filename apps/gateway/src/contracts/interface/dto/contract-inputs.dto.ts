@@ -214,12 +214,30 @@ export class SealContractDTO {
 
   @ApiPropertyOptional({
     description:
-      "ML-DSA-65 by the owner over the same, base64 (3309 bytes): required once the owner's keys have their post-quantum key, ignored before",
+      "ML-DSA-65 by the owner over the same, base64 (3309 bytes): required once the owner's keys have their post-quantum key, or with pq_signing_public_key",
   })
   @IsOptional()
   @IsBase64()
   @MaxLength(4500)
   manifest_pq_signature?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Before the owner's keys have their post-quantum key: the one they are about to add (ML-DSA-65, base64), with which manifest_pq_signature is checked and kept. Ignored once the key is registered",
+  })
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(2700)
+  pq_signing_public_key?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "With pq_signing_public_key: Ed25519 by the current signing key, then ML-DSA-65 by that key, over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key} (3373 bytes, base64)",
+  })
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(4600)
+  pq_key_signature?: string;
 }
 
 /** The owner's ML-DSA-65 signature of the current sealing's manifest, for a sealing from before their post-quantum key. */
@@ -236,6 +254,22 @@ export class CountersignManifestDTO {
   @IsBase64()
   @MaxLength(4500)
   pq_signature: string;
+
+  @ApiProperty({
+    description:
+      "The post-quantum key the caller is about to add (ML-DSA-65, base64), with which the signature is checked: a sealing is countersigned only before the key is registered",
+  })
+  @IsBase64()
+  @MaxLength(2700)
+  pq_signing_public_key: string;
+
+  @ApiProperty({
+    description:
+      "Ed25519 by the current signing key, then ML-DSA-65 by pq_signing_public_key, over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key} (3373 bytes, base64)",
+  })
+  @IsBase64()
+  @MaxLength(4600)
+  pq_key_signature: string;
 }
 
 /** Why the owner's envelope should be handed over now. */

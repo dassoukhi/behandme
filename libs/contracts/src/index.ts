@@ -64,4 +64,5 @@ export {
   type SealedMaterial,
   type SealRequestBody,
   type CountersignBody,
+  type PendingPqKey,
 } from "./handover-api.js";

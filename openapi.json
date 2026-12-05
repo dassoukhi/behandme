@@ -664,7 +664,7 @@
             "description": "Contract not found, not the caller's, or not sealed"
           },
           "409": {
-            "description": "Sealed again meanwhile, or sealed with keys the owner has since replaced"
+            "description": "Sealed again meanwhile, sealed with keys the owner has since replaced, or the post-quantum key is already registered"
           },
           "503": {
             "description": "The handover service is unavailable"
@@ -675,7 +675,7 @@
             "bearer": []
           }
         ],
-        "summary": "The owner signs, with their post-quantum key, the manifest of a sealing made before their keys had one: nothing is encrypted again. Sent again, it changes nothing.",
+        "summary": "The owner signs, with the post-quantum key they are about to add (signed by their current keys), the manifest of a sealing made before their keys had one: nothing is encrypted again. Only before the key is registered. Sent again, it changes nothing.",
         "tags": [
           "contracts"
         ]
@@ -1172,6 +1172,52 @@
         "summary": "Check the contract's audit log on the server",
         "tags": [
           "contracts"
+        ]
+      }
+    },
+    "/api/v1/users/me/keys/pq": {
+      "put": {
+        "operationId": "PqKeysController_addPq",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPqKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyKeysDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A malformed key, or signatures that do not verify"
+          },
+          "404": {
+            "description": "No keys registered yet"
+          },
+          "409": {
+            "description": "Envelopes sealed with these keys are not countersigned yet, the keys changed meanwhile, or they already have another post-quantum key"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Give the caller's registered keys their post-quantum signing key (ML-DSA-65), signed by them and by itself, once every envelope they sealed with these keys carries its ML-DSA-65 signature (PUT /contracts/{id}/manifest-signature, with this pending key). Sent again, the same key is accepted; a key version never takes another one.",
+        "tags": [
+          "keys"
         ]
       }
     },
@@ -1729,52 +1775,6 @@
           }
         ],
         "summary": "Register the caller's first public keys (signed by the caller)",
-        "tags": [
-          "keys"
-        ]
-      }
-    },
-    "/api/v1/users/me/keys/pq": {
-      "put": {
-        "operationId": "KeysController_addPq",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddPqKeyDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MyKeysDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "A malformed key, or signatures that do not verify"
-          },
-          "404": {
-            "description": "No keys registered yet"
-          },
-          "409": {
-            "description": "The keys changed meanwhile, or already have another post-quantum key"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Give the caller's registered keys their post-quantum signing key (ML-DSA-65), signed by them and by itself. Sent again, the same key is accepted; a key version never takes another one.",
         "tags": [
           "keys"
         ]
@@ -2988,6 +2988,11 @@
             "nullable": true,
             "description": "The owner signed the current sealing's manifest with their post-quantum key too; false for a sealing from before their keys had one, which their phone countersigns (PUT /contracts/{id}/manifest-signature); null while never sealed"
           },
+          "sealed_owner_key_version": {
+            "type": "number",
+            "nullable": true,
+            "description": "The owner's key version the current sealing was made with; null while never sealed"
+          },
           "departures": {
             "description": "Owner only (empty for the others): the participants who left, to replace by sealing again",
             "type": "array",
@@ -3069,6 +3074,7 @@
           "claim_cooldown_until",
           "health",
           "manifest_pq_signed",
+          "sealed_owner_key_version",
           "departures",
           "handover_possible",
           "incapacity_allowed",
@@ -3214,6 +3220,11 @@
             "nullable": true,
             "description": "The owner signed the current sealing's manifest with their post-quantum key too; false for a sealing from before their keys had one, which their phone countersigns (PUT /contracts/{id}/manifest-signature); null while never sealed"
           },
+          "sealed_owner_key_version": {
+            "type": "number",
+            "nullable": true,
+            "description": "The owner's key version the current sealing was made with; null while never sealed"
+          },
           "departures": {
             "description": "Owner only (empty for the others): the participants who left, to replace by sealing again",
             "type": "array",
@@ -3295,6 +3306,7 @@
           "claim_cooldown_until",
           "health",
           "manifest_pq_signed",
+          "sealed_owner_key_version",
           "departures",
           "handover_possible",
           "incapacity_allowed",
@@ -3425,7 +3437,19 @@
             "type": "string",
             "maxLength": 4500,
             "format": "base64",
-            "description": "ML-DSA-65 by the owner over the same, base64 (3309 bytes): required once the owner's keys have their post-quantum key, ignored before"
+            "description": "ML-DSA-65 by the owner over the same, base64 (3309 bytes): required once the owner's keys have their post-quantum key, or with pq_signing_public_key"
+          },
+          "pq_signing_public_key": {
+            "type": "string",
+            "maxLength": 2700,
+            "format": "base64",
+            "description": "Before the owner's keys have their post-quantum key: the one they are about to add (ML-DSA-65, base64), with which manifest_pq_signature is checked and kept. Ignored once the key is registered"
+          },
+          "pq_key_signature": {
+            "type": "string",
+            "maxLength": 4600,
+            "format": "base64",
+            "description": "With pq_signing_public_key: Ed25519 by the current signing key, then ML-DSA-65 by that key, over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key} (3373 bytes, base64)"
           }
         },
         "required": [
@@ -3453,11 +3477,25 @@
             "maxLength": 4500,
             "format": "base64",
             "description": "ML-DSA-65 by the owner's post-quantum key over the RFC 8785 JSON of the manifest, base64 (3309 bytes)"
+          },
+          "pq_signing_public_key": {
+            "type": "string",
+            "maxLength": 2700,
+            "format": "base64",
+            "description": "The post-quantum key the caller is about to add (ML-DSA-65, base64), with which the signature is checked: a sealing is countersigned only before the key is registered"
+          },
+          "pq_key_signature": {
+            "type": "string",
+            "maxLength": 4600,
+            "format": "base64",
+            "description": "Ed25519 by the current signing key, then ML-DSA-65 by pq_signing_public_key, over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key} (3373 bytes, base64)"
           }
         },
         "required": [
           "sealed_version",
-          "pq_signature"
+          "pq_signature",
+          "pq_signing_public_key",
+          "pq_key_signature"
         ]
       },
       "SealedShareDTO": {
@@ -3847,6 +3885,170 @@
           "broken_at"
         ]
       },
+      "AddPqKeyDto": {
+        "type": "object",
+        "properties": {
+          "key_version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "The registered key version",
+            "example": 1
+          },
+          "pq_signing_public_key": {
+            "type": "string",
+            "maxLength": 2700,
+            "format": "base64",
+            "description": "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys"
+          },
+          "pq_signature": {
+            "type": "string",
+            "maxLength": 4600,
+            "format": "base64",
+            "description": "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}"
+          }
+        },
+        "required": [
+          "key_version",
+          "pq_signing_public_key",
+          "pq_signature"
+        ]
+      },
+      "PasskeyBackupDto": {
+        "type": "object",
+        "properties": {
+          "credential_id": {
+            "type": "string",
+            "description": "The passkey that holds the backup: its WebAuthn credential id, base64url"
+          },
+          "synced": {
+            "type": "boolean",
+            "description": "The passkey syncs to the user's other devices (WebAuthn backup state, as the phone saw it)"
+          },
+          "made_at": {
+            "type": "string",
+            "description": "When the phone made the backup, right after the passkey opened: a passkey that syncs counts for 13 months from then",
+            "example": "2026-11-11T09:00:00.000Z"
+          },
+          "counts": {
+            "type": "boolean",
+            "description": "The keys count as kept without the recovery phrase: a passkey that syncs, made or confirmed less than 13 months ago"
+          },
+          "check_due": {
+            "type": "boolean",
+            "description": "Time to open the passkey once more (a year after made_at), so that it goes on counting"
+          }
+        },
+        "required": [
+          "credential_id",
+          "synced",
+          "made_at",
+          "counts",
+          "check_due"
+        ]
+      },
+      "MyKeysDto": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "example": "user_2abcdefghijklmnop"
+          },
+          "key_version": {
+            "type": "number",
+            "example": 1
+          },
+          "kem_public_key": {
+            "type": "string",
+            "description": "X-Wing public key, base64"
+          },
+          "signing_public_key": {
+            "type": "string",
+            "description": "Ed25519 public key, base64"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "hex SHA-256 of the X-Wing and Ed25519 keys: what manifests name; its first 30 digits are the security code while the keys have no post-quantum key"
+          },
+          "signature": {
+            "type": "string",
+            "description": "The user's signature of these keys, base64"
+          },
+          "pq": {
+            "nullable": true,
+            "description": "The post-quantum signing key, signed by both keys; null until the user's phone added it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PqKeysDto"
+              }
+            ]
+          },
+          "usable_from": {
+            "type": "string",
+            "description": "Others may encrypt to these keys from this time (later than created_at after a reset)",
+            "example": "2026-10-15T09:00:00.000Z"
+          },
+          "created_at": {
+            "type": "string",
+            "example": "2026-10-15T09:00:00.000Z"
+          },
+          "proven_on": {
+            "type": "string",
+            "nullable": true,
+            "description": "The day the phone last proved it holds these keys",
+            "example": "2026-10-15"
+          },
+          "phrase_checked_at": {
+            "type": "string",
+            "nullable": true,
+            "description": "The last time the user proved they kept their phrase",
+            "example": "2026-10-15T09:00:00.000Z"
+          },
+          "phrase_check_due": {
+            "type": "boolean",
+            "description": "Time to check the recovery phrase again"
+          },
+          "phrase_location": {
+            "nullable": true,
+            "enum": [
+              "papers",
+              "safe",
+              "password_manager",
+              "relative",
+              "notary",
+              "other"
+            ],
+            "type": "string"
+          },
+          "passkey_backup": {
+            "nullable": true,
+            "description": "The backup of these keys in a passkey, if any",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PasskeyBackupDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "user_id",
+          "key_version",
+          "kem_public_key",
+          "signing_public_key",
+          "fingerprint",
+          "signature",
+          "pq",
+          "usable_from",
+          "created_at",
+          "proven_on",
+          "phrase_checked_at",
+          "phrase_check_due",
+          "phrase_location",
+          "passkey_backup"
+        ]
+      },
       "EnsureProfileDto": {
         "type": "object",
         "properties": {
@@ -4045,141 +4247,6 @@
           "trusted_back"
         ]
       },
-      "PasskeyBackupDto": {
-        "type": "object",
-        "properties": {
-          "credential_id": {
-            "type": "string",
-            "description": "The passkey that holds the backup: its WebAuthn credential id, base64url"
-          },
-          "synced": {
-            "type": "boolean",
-            "description": "The passkey syncs to the user's other devices (WebAuthn backup state, as the phone saw it)"
-          },
-          "made_at": {
-            "type": "string",
-            "description": "When the phone made the backup, right after the passkey opened: a passkey that syncs counts for 13 months from then",
-            "example": "2026-11-11T09:00:00.000Z"
-          },
-          "counts": {
-            "type": "boolean",
-            "description": "The keys count as kept without the recovery phrase: a passkey that syncs, made or confirmed less than 13 months ago"
-          },
-          "check_due": {
-            "type": "boolean",
-            "description": "Time to open the passkey once more (a year after made_at), so that it goes on counting"
-          }
-        },
-        "required": [
-          "credential_id",
-          "synced",
-          "made_at",
-          "counts",
-          "check_due"
-        ]
-      },
-      "MyKeysDto": {
-        "type": "object",
-        "properties": {
-          "user_id": {
-            "type": "string",
-            "example": "user_2abcdefghijklmnop"
-          },
-          "key_version": {
-            "type": "number",
-            "example": 1
-          },
-          "kem_public_key": {
-            "type": "string",
-            "description": "X-Wing public key, base64"
-          },
-          "signing_public_key": {
-            "type": "string",
-            "description": "Ed25519 public key, base64"
-          },
-          "fingerprint": {
-            "type": "string",
-            "description": "hex SHA-256 of the X-Wing and Ed25519 keys: what manifests name; its first 30 digits are the security code while the keys have no post-quantum key"
-          },
-          "signature": {
-            "type": "string",
-            "description": "The user's signature of these keys, base64"
-          },
-          "pq": {
-            "nullable": true,
-            "description": "The post-quantum signing key, signed by both keys; null until the user's phone added it",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PqKeysDto"
-              }
-            ]
-          },
-          "usable_from": {
-            "type": "string",
-            "description": "Others may encrypt to these keys from this time (later than created_at after a reset)",
-            "example": "2026-10-15T09:00:00.000Z"
-          },
-          "created_at": {
-            "type": "string",
-            "example": "2026-10-15T09:00:00.000Z"
-          },
-          "proven_on": {
-            "type": "string",
-            "nullable": true,
-            "description": "The day the phone last proved it holds these keys",
-            "example": "2026-10-15"
-          },
-          "phrase_checked_at": {
-            "type": "string",
-            "nullable": true,
-            "description": "The last time the user proved they kept their phrase",
-            "example": "2026-10-15T09:00:00.000Z"
-          },
-          "phrase_check_due": {
-            "type": "boolean",
-            "description": "Time to check the recovery phrase again"
-          },
-          "phrase_location": {
-            "nullable": true,
-            "enum": [
-              "papers",
-              "safe",
-              "password_manager",
-              "relative",
-              "notary",
-              "other"
-            ],
-            "type": "string"
-          },
-          "passkey_backup": {
-            "nullable": true,
-            "description": "The backup of these keys in a passkey, if any",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PasskeyBackupDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "user_id",
-          "key_version",
-          "kem_public_key",
-          "signing_public_key",
-          "fingerprint",
-          "signature",
-          "pq",
-          "usable_from",
-          "created_at",
-          "proven_on",
-          "phrase_checked_at",
-          "phrase_check_due",
-          "phrase_location",
-          "passkey_backup"
-        ]
-      },
       "RegisterKeysDto": {
         "type": "object",
         "properties": {
@@ -4226,35 +4293,6 @@
           "kem_public_key",
           "signing_public_key",
           "signature"
-        ]
-      },
-      "AddPqKeyDto": {
-        "type": "object",
-        "properties": {
-          "key_version": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 1000,
-            "description": "The registered key version",
-            "example": 1
-          },
-          "pq_signing_public_key": {
-            "type": "string",
-            "maxLength": 2700,
-            "format": "base64",
-            "description": "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys"
-          },
-          "pq_signature": {
-            "type": "string",
-            "maxLength": 4600,
-            "format": "base64",
-            "description": "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}"
-          }
-        },
-        "required": [
-          "key_version",
-          "pq_signing_public_key",
-          "pq_signature"
         ]
       },
       "KeyProofDto": {

@@ -7,13 +7,14 @@ import type {
   ContractRecord,
   CountersignBody,
   DecisionBody,
+  PendingPqKey,
   NewContract,
   RegisteredKeyRecord,
   ReleasePackage,
   SealedMaterial,
   SealRequestBody,
 } from "@lib/contracts";
-import { InvalidInputError } from "@lib/kernel";
+import { ConflictError, InvalidInputError } from "@lib/kernel";
 import {
   HANDOVER_CLIENT,
   type HandoverClient,
@@ -25,7 +26,7 @@ import {
   toPublicKeys,
 } from "../../keys/application/public-keys.js";
 import type { ValidatorKeyState } from "../../keys/domain/care.js";
-import type { RegisteredKeys } from "../../keys/domain/keys.js";
+import type { PqSubmission, RegisteredKeys } from "../../keys/domain/keys.js";
 import type { Profile } from "../../users/domain/profile.js";
 import { ProfileService } from "../../users/application/profile.service.js";
 import { TrustService } from "../../users/application/trust.service.js";
@@ -109,13 +110,21 @@ export class ContractsFacade {
 
   /**
    * Seals (or re-seals) on the owner's behalf: the participants must still be people they trust, and
-   * handover receives everyone's current registered keys to check the signed manifest against them.
+   * handover receives everyone's current registered keys to check the signed manifest against them. An owner whose
+   * keys have no post-quantum key yet sends the one they are about to add (`pending`, checked against their current
+   * keys): the manifest's ML-DSA-65 signature is then checked with it and kept, so that no sealing is left with
+   * Ed25519 alone once the key is registered, whichever request lands first.
    */
   async seal(
     me: string,
     id: string,
-    sealing: SealRequestBody,
+    sealing: SealRequestBody & Partial<PendingPqKey>,
   ): Promise<ContractDetail> {
+    const {
+      pq_signing_public_key: pendingKey,
+      pq_key_signature: pendingSignature,
+      ...request
+    } = sealing;
     const participants = [sealing.accessor_id, ...sealing.validator_ids];
     await this.assertTrusted(me, participants);
     const keys = await this.keys.visible(me, [me, ...participants]);
@@ -127,20 +136,92 @@ export class ContractsFacade {
         `Everyone must have activated their keys first (missing: ${missing.join(", ")})`,
       );
     }
-    return this.detail(
-      me,
-      await this.handover.seal(me, id, sealing, keys.map(registeredKeyRecord)),
-    );
+    const records = keys.map(registeredKeyRecord);
+    const owner = keys.find((k) => k.userId === me)!;
+    if (!owner.pq && pendingKey && pendingSignature) {
+      const pending = await this.keys.pendingPq(
+        me,
+        owner.keyVersion,
+        pqSubmission(pendingKey, pendingSignature),
+      );
+      const i = records.findIndex((r) => r.user_id === me);
+      records[i] = {
+        ...records[i],
+        pq_signing_public_key: Buffer.from(pending.signingPublicKey).toString(
+          "base64",
+        ),
+      };
+    }
+    return this.detail(me, await this.handover.seal(me, id, request, records));
   }
 
-  /** The owner's post-quantum signature of a sealing made before their keys had it, checked with their current keys. */
+  /**
+   * The owner's post-quantum signature of a sealing made before their keys had it, checked with the key they are
+   * about to add (`pending`, signed by their current keys and by itself): the phone countersigns every envelope
+   * first, then adds the key. Only before it is registered: afterwards a sealing carries both signatures from the
+   * start, and a phone that would still sign manifests on request would sign whatever a forged Ed25519 vouched for.
+   */
   async countersign(
     me: string,
     id: string,
-    body: CountersignBody,
+    body: CountersignBody & Partial<PendingPqKey>,
   ): Promise<void> {
     const keys = await this.keys.mine(me);
-    await this.handover.countersign(me, id, body, registeredKeyRecord(keys));
+    if (keys.pq) {
+      throw new ConflictError(
+        "These keys have their post-quantum key: a sealing is signed with it when made",
+      );
+    }
+    if (!body.pq_signing_public_key || !body.pq_key_signature) {
+      throw new InvalidInputError(
+        "pq_signing_public_key and pq_key_signature are required: the key about to be added",
+      );
+    }
+    const pending = await this.keys.pendingPq(
+      me,
+      keys.keyVersion,
+      pqSubmission(body.pq_signing_public_key, body.pq_key_signature),
+    );
+    const ownerKey = {
+      ...registeredKeyRecord(keys),
+      pq_signing_public_key: Buffer.from(pending.signingPublicKey).toString(
+        "base64",
+      ),
+    };
+    await this.handover.countersign(
+      me,
+      id,
+      { sealed_version: body.sealed_version, pq_signature: body.pq_signature },
+      ownerKey,
+    );
+  }
+
+  /**
+   * Gives the caller's keys their post-quantum key, once every envelope they sealed with these keys carries its
+   * ML-DSA-65 signature: from then on the participants' phones require it, and an envelope without it could not be
+   * handed over if its owner never opened the app again.
+   */
+  async addPqKey(
+    me: string,
+    keyVersion: number,
+    pq: PendingPqKey,
+  ): Promise<RegisteredKeys> {
+    const unsigned = (await this.handover.list(me)).filter(
+      (r) =>
+        r.owner_id === me &&
+        r.manifest_pq_signed === false &&
+        r.sealed_owner_key_version === keyVersion,
+    );
+    if (unsigned.length) {
+      throw new ConflictError(
+        `Countersign these envelopes first: ${unsigned.map((r) => r.id).join(", ")}`,
+      );
+    }
+    return this.keys.addPq(
+      me,
+      keyVersion,
+      pqSubmission(pq.pq_signing_public_key, pq.pq_key_signature),
+    );
   }
 
   /** Handover hands out what the caller's role may have; the gateway adds the keys to check it with. */
@@ -353,6 +434,11 @@ function view(
     health: health.get(record.id) ?? null,
   };
 }
+
+const pqSubmission = (key: string, signature: string): PqSubmission => ({
+  signingPublicKey: new Uint8Array(Buffer.from(key, "base64")),
+  signature: new Uint8Array(Buffer.from(signature, "base64")),
+});
 
 /** A user's current keys as handover checks them. */
 function registeredKeyRecord(keys: RegisteredKeys): RegisteredKeyRecord {
