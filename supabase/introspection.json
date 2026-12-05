@@ -544,6 +544,42 @@
         },
         {
           "table_schema": "core",
+          "table_name": "user_key_history",
+          "column_name": "pq_signing_public_key",
+          "ordinal_position": 11,
+          "data_type": "bytea",
+          "udt_name": "bytea",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "core",
+          "table_name": "user_key_history",
+          "column_name": "pq_signature",
+          "ordinal_position": 12,
+          "data_type": "bytea",
+          "udt_name": "bytea",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "core",
+          "table_name": "user_key_history",
+          "column_name": "pq_fingerprint",
+          "ordinal_position": 13,
+          "data_type": "text",
+          "udt_name": "text",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "core",
           "table_name": "user_keys",
           "column_name": "user_id",
           "ordinal_position": 1,
@@ -693,6 +729,42 @@
           "ordinal_position": 13,
           "data_type": "timestamp with time zone",
           "udt_name": "timestamptz",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "core",
+          "table_name": "user_keys",
+          "column_name": "pq_signing_public_key",
+          "ordinal_position": 14,
+          "data_type": "bytea",
+          "udt_name": "bytea",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "core",
+          "table_name": "user_keys",
+          "column_name": "pq_signature",
+          "ordinal_position": 15,
+          "data_type": "bytea",
+          "udt_name": "bytea",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "core",
+          "table_name": "user_keys",
+          "column_name": "pq_fingerprint",
+          "ordinal_position": 16,
+          "data_type": "text",
+          "udt_name": "text",
           "is_nullable": "YES",
           "column_default": null,
           "character_maximum_length": null,
@@ -1307,6 +1379,18 @@
           "udt_name": "timestamptz",
           "is_nullable": "NO",
           "column_default": "now()",
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "envelopes",
+          "column_name": "manifest_pq_signature",
+          "ordinal_position": 10,
+          "data_type": "bytea",
+          "udt_name": "bytea",
+          "is_nullable": "YES",
+          "column_default": null,
           "character_maximum_length": null,
           "is_identity": "NO"
         },
@@ -2808,6 +2892,34 @@
         {
           "schema": "core",
           "table_name": "core.user_keys",
+          "conname": "user_keys_pq_complete",
+          "contype": "c",
+          "definition": "CHECK ((((pq_signing_public_key IS NULL) AND (pq_signature IS NULL) AND (pq_fingerprint IS NULL)) OR ((pq_signing_public_key IS NOT NULL) AND (pq_signature IS NOT NULL) AND (pq_fingerprint IS NOT NULL))))"
+        },
+        {
+          "schema": "core",
+          "table_name": "core.user_keys",
+          "conname": "user_keys_pq_fingerprint_check",
+          "contype": "c",
+          "definition": "CHECK ((pq_fingerprint ~ '^[0-9a-f]{64}$'::text))"
+        },
+        {
+          "schema": "core",
+          "table_name": "core.user_keys",
+          "conname": "user_keys_pq_signature_check",
+          "contype": "c",
+          "definition": "CHECK ((octet_length(pq_signature) = 3373))"
+        },
+        {
+          "schema": "core",
+          "table_name": "core.user_keys",
+          "conname": "user_keys_pq_signing_public_key_check",
+          "contype": "c",
+          "definition": "CHECK ((octet_length(pq_signing_public_key) = 1952))"
+        },
+        {
+          "schema": "core",
+          "table_name": "core.user_keys",
           "conname": "user_keys_signature_check",
           "contype": "c",
           "definition": "CHECK ((octet_length(signature) = 64))"
@@ -3063,6 +3175,13 @@
           "conname": "envelopes_manifest_check",
           "contype": "c",
           "definition": "CHECK (((manifest)::jsonb IS NOT NULL))"
+        },
+        {
+          "schema": "handover",
+          "table_name": "handover.envelopes",
+          "conname": "envelopes_manifest_pq_signature_check",
+          "contype": "c",
+          "definition": "CHECK ((octet_length(manifest_pq_signature) = 3309))"
         },
         {
           "schema": "handover",
