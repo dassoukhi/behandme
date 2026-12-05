@@ -37,6 +37,70 @@ export class RegisterKeysDto {
   @IsBase64()
   @MaxLength(200)
   signature: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys. Required with pq_signature; an app from before it sends neither",
+  })
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(2700)
+  pq_signing_public_key?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}",
+  })
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(4600)
+  pq_signature?: string;
+}
+
+export class AddPqKeyDto {
+  @ApiProperty({ description: "The registered key version", example: 1 })
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  key_version: number;
+
+  @ApiProperty({
+    description:
+      "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys",
+  })
+  @IsBase64()
+  @MaxLength(2700)
+  pq_signing_public_key: string;
+
+  @ApiProperty({
+    description:
+      "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}",
+  })
+  @IsBase64()
+  @MaxLength(4600)
+  pq_signature: string;
+}
+
+export class PqKeysDto {
+  @ApiProperty({
+    description:
+      "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys",
+  })
+  signing_public_key: string;
+
+  @ApiProperty({
+    description:
+      "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}",
+  })
+  signature: string;
+
+  @ApiProperty({
+    description:
+      "hex SHA-256 of the three keys (label behyndme/v2/fingerprint): its first 30 digits are the security code once the keys have their post-quantum key",
+  })
+  fingerprint: string;
 }
 
 export class PublicKeysDto {
@@ -54,12 +118,20 @@ export class PublicKeysDto {
 
   @ApiProperty({
     description:
-      "hex SHA-256 of both keys; its first 30 digits are the security code",
+      "hex SHA-256 of the X-Wing and Ed25519 keys: what manifests name; its first 30 digits are the security code while the keys have no post-quantum key",
   })
   fingerprint: string;
 
   @ApiProperty({ description: "The user's signature of these keys, base64" })
   signature: string;
+
+  @ApiProperty({
+    type: () => PqKeysDto,
+    nullable: true,
+    description:
+      "The post-quantum signing key, signed by both keys; null until the user's phone added it",
+  })
+  pq: PqKeysDto | null;
 
   @ApiProperty({
     description:
@@ -93,6 +165,16 @@ export class KeyProofDto {
   @IsBase64()
   @MaxLength(200)
   signature: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "ML-DSA-65 signature, base64 (3309 bytes), by the post-quantum key over the same JSON: required once the keys have their post-quantum key, ignored before",
+  })
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(4500)
+  pq_signature?: string;
 }
 
 export class UpdateKeyCareDto {
@@ -234,6 +316,16 @@ export class PutKeyBackupDto {
   @IsBase64()
   @MaxLength(200)
   signature: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "ML-DSA-65 signature, base64 (3309 bytes), by the post-quantum key over the same JSON: required once the keys have their post-quantum key, ignored before",
+  })
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(4500)
+  pq_signature?: string;
 }
 
 export class OpenKeyBackupDto {

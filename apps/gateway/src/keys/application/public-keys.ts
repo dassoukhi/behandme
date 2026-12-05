@@ -8,6 +8,12 @@ export interface PublicKeys {
   signing_public_key: string;
   fingerprint: string;
   signature: string;
+  /** The post-quantum signing key, once the user's phone added it. */
+  pq: {
+    signing_public_key: string;
+    signature: string;
+    fingerprint: string;
+  } | null;
   usable_from: string;
   created_at: string;
 }
@@ -21,6 +27,13 @@ export function toPublicKeys(keys: RegisteredKeys): PublicKeys {
     signing_public_key: b64(keys.signingPublicKey),
     fingerprint: keys.fingerprint,
     signature: b64(keys.signature),
+    pq: keys.pq
+      ? {
+          signing_public_key: b64(keys.pq.signingPublicKey),
+          signature: b64(keys.pq.signature),
+          fingerprint: keys.pq.fingerprint,
+        }
+      : null,
     usable_from: keys.usableFrom.toISOString(),
     created_at: keys.createdAt.toISOString(),
   };

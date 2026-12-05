@@ -23,8 +23,8 @@ export interface RecordExtras {
   claim: Claim | null;
   decisions: Decision[];
   cooldownUntil: Date | null;
-  /** Canonical JSON of the signed manifest, when sealed. */
-  manifest: string | null;
+  /** Canonical JSON of the signed manifest, and whether the owner signed it with both keys, when sealed. */
+  manifest: { text: string; pqSigned: boolean } | null;
 }
 
 /** The contracts as `me` sees them, with their open claims, in a few queries. */
@@ -86,7 +86,11 @@ export function toRecord(
     }),
     contest_days: contract.contestDays,
     open_claim: claim ? claimRecord(claim, decisions, contract, me) : null,
-    sealed_validators: sealedValidators(contract, extras.manifest),
+    sealed_validators: sealedValidators(
+      contract,
+      extras.manifest?.text ?? null,
+    ),
+    manifest_pq_signed: extras.manifest?.pqSigned ?? null,
     claim_cooldown_until: extras.cooldownUntil?.toISOString() ?? null,
     // For the owner, who chooses someone else (the log, which every participant reads, records departures too).
     departures:

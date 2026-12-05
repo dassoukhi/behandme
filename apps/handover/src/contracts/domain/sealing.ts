@@ -13,6 +13,7 @@ const TAG_LENGTH = 16; // AES-GCM
 const NONCE_LENGTH = 12;
 const KEY_LENGTH = 32; // contract key K
 const SHAMIR_SHARE_LENGTH = 33; // 32 bytes + the share's x coordinate
+const PQ_SIGNATURE_LENGTH = 3309; // ML-DSA-65
 
 // Envelope format 2 pads the secret to 1 KiB, or to the next power of two up to 32 KiB, so that its size
 // does not give the secret's length; format 1 (unpadded) is no longer accepted for a new sealing.
@@ -95,6 +96,8 @@ export interface RegisteredKey {
   keyVersion: number;
   fingerprint: string;
   signingPublicKey: Uint8Array;
+  /** ML-DSA-65; null until the user's phone added it. */
+  pqSigningPublicKey: Uint8Array | null;
   usableFrom: Date;
 }
 
@@ -113,6 +116,8 @@ export interface SealRequest {
   }[];
   manifest: unknown;
   manifestSignature: Uint8Array;
+  /** ML-DSA-65 by the owner over the same text: required once the owner's keys have their post-quantum key. */
+  manifestPqSignature: Uint8Array | null;
 }
 
 export interface SealCrypto {
@@ -123,6 +128,42 @@ export interface SealCrypto {
     message: Uint8Array,
     signature: Uint8Array,
   ): boolean;
+  /** ML-DSA-65 (FIPS 204), empty context. */
+  verifyMlDsa65(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array,
+  ): boolean;
+}
+
+/**
+ * The owner's ML-DSA-65 signature of a manifest, with their post-quantum key. Throws when it is missing, malformed or
+ * does not verify.
+ */
+export function checkPqSignature(
+  manifestText: string,
+  signature: Uint8Array | null,
+  pqSigningPublicKey: Uint8Array,
+  crypto: SealCrypto,
+): Uint8Array {
+  if (!signature) {
+    throw new InvalidInputError(
+      "manifest_pq_signature is required: the owner's keys have their post-quantum key",
+    );
+  }
+  if (
+    signature.length !== PQ_SIGNATURE_LENGTH ||
+    !crypto.verifyMlDsa65(
+      pqSigningPublicKey,
+      new TextEncoder().encode(manifestText),
+      signature,
+    )
+  ) {
+    throw new InvalidInputError(
+      "The manifest's post-quantum signature does not verify",
+    );
+  }
+  return signature;
 }
 
 export function threshold(validators: number): number {
@@ -186,7 +227,12 @@ export function checkSeal(
   keys: ReadonlyMap<string, RegisteredKey>,
   crypto: SealCrypto,
   now: Date,
-): { manifest: Manifest; manifestText: string } {
+): {
+  manifest: Manifest;
+  manifestText: string;
+  /** Kept when the owner has a post-quantum key (and then required); null otherwise. */
+  manifestPqSignature: Uint8Array | null;
+} {
   // Who takes part: the same rules as a draft, those of its category included (finances: 3 validators).
   assertValidDraft(contract.ownerId, {
     category: contract.category,
@@ -268,6 +314,15 @@ export function checkSeal(
   ) {
     throw new InvalidInputError("The manifest signature does not verify");
   }
+  // Once the owner's keys have their post-quantum key, an Ed25519 signature alone is not theirs enough.
+  const manifestPqSignature = owner.pqSigningPublicKey
+    ? checkPqSignature(
+        manifestText,
+        request.manifestPqSignature,
+        owner.pqSigningPublicKey,
+        crypto,
+      )
+    : null;
 
   // The envelope is the one the manifest names.
   const { envelope } = request;
@@ -311,5 +366,5 @@ export function checkSeal(
   if (new Set(request.shares.map((s) => s.index)).size !== n) {
     throw new InvalidInputError("One share per validator is required");
   }
-  return { manifest, manifestText };
+  return { manifest, manifestText, manifestPqSignature };
 }

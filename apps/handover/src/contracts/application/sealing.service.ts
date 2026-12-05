@@ -4,12 +4,19 @@ import {
   ContractSealed,
   type SealedMaterial,
 } from "@lib/contracts";
-import { type Clock, ConflictError, NotFoundError } from "@lib/kernel";
+import {
+  type Clock,
+  ConflictError,
+  InvalidInputError,
+  NotFoundError,
+} from "@lib/kernel";
 import { contractSealed } from "../domain/audit-events.js";
 import { type Contract, type Role, roleOf } from "../domain/contract.js";
 import { assertAllowed } from "../domain/lifecycle.js";
 import {
+  checkPqSignature,
   checkSeal,
+  type Manifest,
   namedForTheFirstTime,
   type RegisteredKey,
   type SealRequest,
@@ -52,7 +59,7 @@ export class SealingService {
     return this.stores.transaction(async (store) => {
       const { contract, role } = await visible(store, me, id);
       assertAllowed("seal", contract, role);
-      const { manifest, manifestText } = checkSeal(
+      const { manifest, manifestText, manifestPqSignature } = checkSeal(
         contract,
         request,
         keys,
@@ -65,6 +72,7 @@ export class SealingService {
         envelopeHash: manifest.envelope_hash,
         manifestText,
         manifestSignature: request.manifestSignature,
+        manifestPqSignature,
         ownerWrap: request.ownerWrap,
         ownerKeyVersion: manifest.owner.key_version,
         shares: request.shares,
@@ -134,6 +142,9 @@ export class SealingService {
       sealed_version: sealing.sealedVersion,
       manifest: JSON.parse(sealing.manifestText) as Record<string, unknown>,
       manifest_signature: b64(sealing.manifestSignature),
+      manifest_pq_signature: sealing.manifestPqSignature
+        ? b64(sealing.manifestPqSignature)
+        : null,
     };
     if (role === "owner") {
       material.envelope = b64(sealing.envelope);
@@ -148,6 +159,62 @@ export class SealingService {
       };
     }
     return material;
+  }
+
+  /**
+   * The owner's phone signs, with their post-quantum key, the manifest of a sealing made before their keys had one:
+   * nothing is encrypted again, and from then on the participants' phones require both signatures. `ownerKey`: the
+   * owner's current keys, from the gateway. Sent again, it changes nothing.
+   */
+  async countersign(
+    me: string,
+    id: string,
+    sealedVersion: number,
+    signature: Uint8Array,
+    ownerKey: RegisteredKey,
+  ): Promise<void> {
+    const { contract, role } = await visible(this.stores.root, me, id);
+    if (role !== "owner") {
+      throw new NotFoundError("Contract not found");
+    }
+    const sealing = await this.stores.root.sealings.find(id);
+    if (!sealing || contract.status === "revoked") {
+      throw new NotFoundError("This contract is not sealed");
+    }
+    if (sealing.sealedVersion !== sealedVersion) {
+      throw new ConflictError(
+        "The contract was sealed again meanwhile: reload it",
+      );
+    }
+    const manifest = JSON.parse(sealing.manifestText) as Manifest;
+    if (manifest.owner.key_version !== ownerKey.keyVersion) {
+      throw new ConflictError(
+        "Sealed with other keys: only a new sealing can be signed by these",
+      );
+    }
+    if (!ownerKey.pqSigningPublicKey) {
+      throw new InvalidInputError(
+        "Add the post-quantum key to your keys first",
+      );
+    }
+    checkPqSignature(
+      sealing.manifestText,
+      signature,
+      ownerKey.pqSigningPublicKey,
+      this.crypto,
+    );
+    if (sealing.manifestPqSignature) return;
+    if (
+      !(await this.stores.root.sealings.countersign(
+        id,
+        sealedVersion,
+        signature,
+      ))
+    ) {
+      throw new ConflictError(
+        "The contract was sealed again meanwhile: reload it",
+      );
+    }
   }
 
   /** Deletes every ciphertext: from now on nobody, the accessor included, can open the secret. */

@@ -85,9 +85,11 @@ function request(): SealRequest {
     })),
     manifest: structuredClone(s.manifest),
     manifestSignature: b(s.manifest_signature),
+    manifestPqSignature: null,
   };
 }
-function keys(): Map<string, RegisteredKey> {
+/** `withPq`: the keys have their post-quantum key, as the app registers them since it has one. */
+function keys(withPq = false): Map<string, RegisteredKey> {
   return new Map(
     (Object.values(P) as (typeof P)["owner"][]).map((p) => [
       p.user_id,
@@ -95,6 +97,7 @@ function keys(): Map<string, RegisteredKey> {
         keyVersion: p.key_version,
         fingerprint: p.fingerprint,
         signingPublicKey: b(p.signing_public_key),
+        pqSigningPublicKey: withPq ? b(p.pq_signing_public_key) : null,
         usableFrom: new Date("2026-10-01T00:00:00Z"),
       },
     ]),
@@ -417,6 +420,7 @@ describe("sealed material, by role", () => {
     const material = await sealing.material(P.accessor.user_id, ID);
     expect(Object.keys(material).sort()).toEqual([
       "manifest",
+      "manifest_pq_signature",
       "manifest_signature",
       "sealed_version",
     ]);
@@ -426,6 +430,115 @@ describe("sealed material, by role", () => {
     await expect(sealing.material("user_stranger", ID)).rejects.toThrow(
       NotFoundError,
     );
+  });
+});
+
+describe("post-quantum signatures (ML-DSA-65)", () => {
+  const withPq = (): SealRequest => ({
+    ...request(),
+    manifestPqSignature: b(fixture.sealed.manifest_pq_signature),
+  });
+
+  it("keeps the owner's ML-DSA-65 signature and hands it to every participant", async () => {
+    const record = await sealing.seal(OWNER, ID, withPq(), keys(true));
+    expect(record.manifest_pq_signed).toBe(true);
+    for (const who of [OWNER, P.accessor.user_id, P.v1.user_id]) {
+      expect((await sealing.material(who, ID)).manifest_pq_signature).toBe(
+        fixture.sealed.manifest_pq_signature,
+      );
+    }
+  });
+
+  it("refuses an owner whose keys have a post-quantum key and who signs with Ed25519 alone", async () => {
+    await expect(
+      sealing.seal(OWNER, ID, request(), keys(true)),
+    ).rejects.toThrow(
+      new InvalidInputError(
+        "manifest_pq_signature is required: the owner's keys have their post-quantum key",
+      ),
+    );
+  });
+
+  it.each([
+    ["a changed signature", (s: Uint8Array) => ((s[100] ^= 1), s)],
+    ["a cut signature", (s: Uint8Array) => s.subarray(0, 3308)],
+  ])("refuses %s", async (_case, change) => {
+    const r = withPq();
+    r.manifestPqSignature = change(r.manifestPqSignature!);
+    await expect(sealing.seal(OWNER, ID, r, keys(true))).rejects.toThrow(
+      "The manifest's post-quantum signature does not verify",
+    );
+  });
+
+  it("refuses a signature that another post-quantum key would verify", async () => {
+    const k = keys(true);
+    k.set(OWNER, {
+      ...k.get(OWNER)!,
+      pqSigningPublicKey: b(P.v1.pq_signing_public_key),
+    });
+    await expect(sealing.seal(OWNER, ID, withPq(), k)).rejects.toThrow(
+      "The manifest's post-quantum signature does not verify",
+    );
+  });
+
+  it("ignores an ML-DSA-65 signature while the owner's keys have no post-quantum key", async () => {
+    const record = await sealing.seal(OWNER, ID, withPq(), keys());
+    expect(record.manifest_pq_signed).toBe(false);
+    expect(
+      (await sealing.material(OWNER, ID)).manifest_pq_signature,
+    ).toBeNull();
+  });
+
+  describe("countersigning a sealing made before the post-quantum key", () => {
+    beforeEach(() => sealing.seal(OWNER, ID, request(), keys()));
+    const ownerKey = (withPqKey = true) => keys(withPqKey).get(OWNER)!;
+    const signature = () => b(fixture.sealed.manifest_pq_signature);
+
+    it("adds the owner's signature without sealing again; sent again, it changes nothing", async () => {
+      await sealing.countersign(OWNER, ID, 1, signature(), ownerKey());
+      expect(
+        (await sealing.material(P.v1.user_id, ID)).manifest_pq_signature,
+      ).toBe(fixture.sealed.manifest_pq_signature);
+      expect((await contracts.get(OWNER, ID)).manifest_pq_signed).toBe(true);
+      await expect(
+        sealing.countersign(OWNER, ID, 1, signature(), ownerKey()),
+      ).resolves.toBeUndefined();
+      expect((await contracts.get(OWNER, ID)).sealed_version).toBe(1);
+    });
+
+    it("is the owner's alone", async () => {
+      for (const who of [P.accessor.user_id, P.v1.user_id, "user_stranger"]) {
+        await expect(
+          sealing.countersign(who, ID, 1, signature(), ownerKey()),
+        ).rejects.toThrow(NotFoundError);
+      }
+      expect((await contracts.get(OWNER, ID)).manifest_pq_signed).toBe(false);
+    });
+
+    it("refuses a signature that does not verify, or keys without their post-quantum key", async () => {
+      const changed = signature();
+      changed[7] ^= 1;
+      await expect(
+        sealing.countersign(OWNER, ID, 1, changed, ownerKey()),
+      ).rejects.toThrow(InvalidInputError);
+      await expect(
+        sealing.countersign(OWNER, ID, 1, signature(), ownerKey(false)),
+      ).rejects.toThrow(
+        new InvalidInputError("Add the post-quantum key to your keys first"),
+      );
+    });
+
+    it("refuses another sealed version, or keys the owner has since replaced", async () => {
+      await expect(
+        sealing.countersign(OWNER, ID, 2, signature(), ownerKey()),
+      ).rejects.toThrow(ConflictError);
+      await expect(
+        sealing.countersign(OWNER, ID, 1, signature(), {
+          ...ownerKey(),
+          keyVersion: 2,
+        }),
+      ).rejects.toThrow(ConflictError);
+    });
   });
 });
 

@@ -38,6 +38,8 @@ export interface KeyBackup {
 /** As the phone sends it: `madeAt` as it signed it. */
 export type KeyBackupSubmission = Omit<KeyBackup, "userId" | "madeAt"> & {
   madeAt: string;
+  /** ML-DSA-65 over the same statement: required once the keys have their post-quantum key, never stored. */
+  pqSignature?: Uint8Array;
 };
 
 /** What the phone signs with the keys it backs up (canonical JSON, RFC 8785). */

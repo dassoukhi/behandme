@@ -595,6 +595,22 @@ describe("key backups: the account's own only", () => {
   });
 });
 
+describe("post-quantum keys: added by the account's own keys only", () => {
+  it("lets no one else give a user's keys a post-quantum key, not even the people linked to them", async () => {
+    const pair = keyPair();
+    await keys.register(OWNER, pair(OWNER, 1));
+    await withKeys(ACCESSOR, VALIDATOR, STRANGER);
+    // The owner's signed key, sent as someone else's, is checked against that person's keys.
+    for (const other of [ACCESSOR, VALIDATOR, STRANGER]) {
+      await expect(keys.addPq(other, 1, pair.pq(OWNER, 1))).rejects.toThrow(
+        InvalidInputError,
+      );
+      expect((await keys.mine(other)).pq).toBeNull();
+    }
+    expect((await keys.addPq(OWNER, 1, pair.pq(OWNER, 1))).pq).not.toBeNull();
+  });
+});
+
 /** Registers placeholder keys for these users, as if they had activated them in the app. */
 async function withKeys(...ids: string[]) {
   await sql`reset role`.execute(pg);
@@ -657,6 +673,36 @@ describe("sealing: who may, with whose keys", () => {
       expect(handover.sealedWith).toBeNull();
     },
   );
+
+  describe("countersigning with the post-quantum key", () => {
+    const body = { sealed_version: 1, pq_signature: "AA==" };
+
+    it("passes handover the owner's own current keys, from the database", async () => {
+      await withKeys(OWNER, ACCESSOR, VALIDATOR);
+      await contracts.seal(OWNER, contractId, sealing());
+      await contracts.countersign(OWNER, contractId, body);
+      expect(handover.countersignedWith).toEqual({
+        body,
+        ownerKey: expect.objectContaining({
+          user_id: OWNER,
+          key_version: 1,
+          pq_signing_public_key: null,
+        }),
+      });
+    });
+
+    it.each([ACCESSOR, VALIDATOR, STRANGER])(
+      "is not possible for %s",
+      async (who) => {
+        await withKeys(OWNER, ACCESSOR, VALIDATOR, STRANGER);
+        await contracts.seal(OWNER, contractId, sealing());
+        await expect(
+          contracts.countersign(who, contractId, body),
+        ).rejects.toThrow(NotFoundError);
+        expect(handover.countersignedWith).toBeNull();
+      },
+    );
+  });
 });
 
 describe("claims and release: who may, with whose keys", () => {

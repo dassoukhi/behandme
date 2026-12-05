@@ -28,9 +28,11 @@ import {
 } from "../application/key-care.service.js";
 import { KeysService } from "../application/keys.service.js";
 import { toPublicKeys } from "../application/public-keys.js";
+import { InvalidInputError } from "@lib/kernel";
 import { type KeySubmission, type RegisteredKeys } from "../domain/keys.js";
 import { fromBase64 } from "./base64.js";
 import {
+  AddPqKeyDto,
   KeyBackupBoxDto,
   KeyProofDto,
   MyKeysDto,
@@ -41,12 +43,34 @@ import {
   UpdateKeyCareDto,
 } from "./dto/keys.dto.js";
 
-const toSubmission = (body: RegisterKeysDto): KeySubmission => ({
-  keyVersion: body.key_version,
-  kemPublicKey: fromBase64(body.kem_public_key),
-  signingPublicKey: fromBase64(body.signing_public_key),
-  signature: fromBase64(body.signature),
-});
+const toSubmission = (body: RegisterKeysDto): KeySubmission => {
+  if (
+    (body.pq_signing_public_key === undefined) !==
+    (body.pq_signature === undefined)
+  ) {
+    throw new InvalidInputError(
+      "pq_signing_public_key and pq_signature go together",
+    );
+  }
+  return {
+    keyVersion: body.key_version,
+    kemPublicKey: fromBase64(body.kem_public_key),
+    signingPublicKey: fromBase64(body.signing_public_key),
+    signature: fromBase64(body.signature),
+    ...(body.pq_signing_public_key !== undefined &&
+    body.pq_signature !== undefined
+      ? {
+          pq: {
+            signingPublicKey: fromBase64(body.pq_signing_public_key),
+            signature: fromBase64(body.pq_signature),
+          },
+        }
+      : {}),
+  };
+};
+
+const optionalBytes = (base64: string | undefined) =>
+  base64 === undefined ? undefined : fromBase64(base64);
 
 const toDto = (keys: RegisteredKeys): PublicKeysDto => toPublicKeys(keys);
 
@@ -100,6 +124,33 @@ export class KeysController {
     return newKeysDto(await this.keys.register(me, toSubmission(body)));
   }
 
+  @Put("users/me/keys/pq")
+  @ApiOperation({
+    summary:
+      "Give the caller's registered keys their post-quantum signing key (ML-DSA-65), signed by them and by itself. Sent again, the same key is accepted; a key version never takes another one.",
+  })
+  @ApiResponse({ status: 200, type: MyKeysDto })
+  @ApiResponse({
+    status: 400,
+    description: "A malformed key, or signatures that do not verify",
+  })
+  @ApiResponse({ status: 404, description: "No keys registered yet" })
+  @ApiResponse({
+    status: 409,
+    description:
+      "The keys changed meanwhile, or already have another post-quantum key",
+  })
+  async addPq(
+    @CurrentUserId() me: string,
+    @Body() body: AddPqKeyDto,
+  ): Promise<MyKeysDto> {
+    await this.keys.addPq(me, body.key_version, {
+      signingPublicKey: fromBase64(body.pq_signing_public_key),
+      signature: fromBase64(body.pq_signature),
+    });
+    return this.myKeys(me);
+  }
+
   @Post("users/me/keys/proof")
   @HttpCode(200)
   @ApiOperation({
@@ -121,6 +172,7 @@ export class KeysController {
       keyVersion: body.key_version,
       day: body.day,
       signature: fromBase64(body.signature),
+      pqSignature: optionalBytes(body.pq_signature),
     });
     return this.myKeys(me);
   }
@@ -174,6 +226,7 @@ export class KeysController {
       madeAt: body.made_at,
       box: fromBase64(body.box),
       signature: fromBase64(body.signature),
+      pqSignature: optionalBytes(body.pq_signature),
     });
     return this.myKeys(me);
   }

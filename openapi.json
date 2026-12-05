@@ -630,6 +630,57 @@
         ]
       }
     },
+    "/api/v1/contracts/{id}/manifest-signature": {
+      "put": {
+        "operationId": "ContractsController_countersign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountersignManifestDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Signed"
+          },
+          "400": {
+            "description": "A signature that does not verify, or keys without their post-quantum key"
+          },
+          "404": {
+            "description": "Contract not found, not the caller's, or not sealed"
+          },
+          "409": {
+            "description": "Sealed again meanwhile, or sealed with keys the owner has since replaced"
+          },
+          "503": {
+            "description": "The handover service is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The owner signs, with their post-quantum key, the manifest of a sealing made before their keys had one: nothing is encrypted again. Sent again, it changes nothing.",
+        "tags": [
+          "contracts"
+        ]
+      }
+    },
     "/api/v1/contracts/{id}/sealed": {
       "get": {
         "operationId": "ContractsController_sealed",
@@ -1678,6 +1729,52 @@
           }
         ],
         "summary": "Register the caller's first public keys (signed by the caller)",
+        "tags": [
+          "keys"
+        ]
+      }
+    },
+    "/api/v1/users/me/keys/pq": {
+      "put": {
+        "operationId": "KeysController_addPq",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPqKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyKeysDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A malformed key, or signatures that do not verify"
+          },
+          "404": {
+            "description": "No keys registered yet"
+          },
+          "409": {
+            "description": "The keys changed meanwhile, or already have another post-quantum key"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Give the caller's registered keys their post-quantum signing key (ML-DSA-65), signed by them and by itself. Sent again, the same key is accepted; a key version never takes another one.",
         "tags": [
           "keys"
         ]
@@ -2886,6 +2983,11 @@
               }
             ]
           },
+          "manifest_pq_signed": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The owner signed the current sealing's manifest with their post-quantum key too; false for a sealing from before their keys had one, which their phone countersigns (PUT /contracts/{id}/manifest-signature); null while never sealed"
+          },
           "departures": {
             "description": "Owner only (empty for the others): the participants who left, to replace by sealing again",
             "type": "array",
@@ -2966,6 +3068,7 @@
           "open_claim",
           "claim_cooldown_until",
           "health",
+          "manifest_pq_signed",
           "departures",
           "handover_possible",
           "incapacity_allowed",
@@ -3106,6 +3209,11 @@
               }
             ]
           },
+          "manifest_pq_signed": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The owner signed the current sealing's manifest with their post-quantum key too; false for a sealing from before their keys had one, which their phone countersigns (PUT /contracts/{id}/manifest-signature); null while never sealed"
+          },
           "departures": {
             "description": "Owner only (empty for the others): the participants who left, to replace by sealing again",
             "type": "array",
@@ -3186,6 +3294,7 @@
           "open_claim",
           "claim_cooldown_until",
           "health",
+          "manifest_pq_signed",
           "departures",
           "handover_possible",
           "incapacity_allowed",
@@ -3311,6 +3420,12 @@
             "maxLength": 100,
             "format": "base64",
             "description": "Ed25519 by the owner over the RFC 8785 JSON of the manifest, base64"
+          },
+          "manifest_pq_signature": {
+            "type": "string",
+            "maxLength": 4500,
+            "format": "base64",
+            "description": "ML-DSA-65 by the owner over the same, base64 (3309 bytes): required once the owner's keys have their post-quantum key, ignored before"
           }
         },
         "required": [
@@ -3322,6 +3437,27 @@
           "shares",
           "manifest",
           "manifest_signature"
+        ]
+      },
+      "CountersignManifestDTO": {
+        "type": "object",
+        "properties": {
+          "sealed_version": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The sealing it signs",
+            "example": 1
+          },
+          "pq_signature": {
+            "type": "string",
+            "maxLength": 4500,
+            "format": "base64",
+            "description": "ML-DSA-65 by the owner's post-quantum key over the RFC 8785 JSON of the manifest, base64 (3309 bytes)"
+          }
+        },
+        "required": [
+          "sealed_version",
+          "pq_signature"
         ]
       },
       "SealedShareDTO": {
@@ -3346,6 +3482,28 @@
           "wrap"
         ]
       },
+      "PqKeysDto": {
+        "type": "object",
+        "properties": {
+          "signing_public_key": {
+            "type": "string",
+            "description": "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys"
+          },
+          "signature": {
+            "type": "string",
+            "description": "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "hex SHA-256 of the three keys (label behyndme/v2/fingerprint): its first 30 digits are the security code once the keys have their post-quantum key"
+          }
+        },
+        "required": [
+          "signing_public_key",
+          "signature",
+          "fingerprint"
+        ]
+      },
       "PublicKeysDto": {
         "type": "object",
         "properties": {
@@ -3367,11 +3525,21 @@
           },
           "fingerprint": {
             "type": "string",
-            "description": "hex SHA-256 of both keys; its first 30 digits are the security code"
+            "description": "hex SHA-256 of the X-Wing and Ed25519 keys: what manifests name; its first 30 digits are the security code while the keys have no post-quantum key"
           },
           "signature": {
             "type": "string",
             "description": "The user's signature of these keys, base64"
+          },
+          "pq": {
+            "nullable": true,
+            "description": "The post-quantum signing key, signed by both keys; null until the user's phone added it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PqKeysDto"
+              }
+            ]
           },
           "usable_from": {
             "type": "string",
@@ -3390,6 +3558,7 @@
           "signing_public_key",
           "fingerprint",
           "signature",
+          "pq",
           "usable_from",
           "created_at"
         ]
@@ -3409,6 +3578,11 @@
           "manifest_signature": {
             "type": "string",
             "description": "The owner's Ed25519 signature of the manifest, base64"
+          },
+          "manifest_pq_signature": {
+            "type": "string",
+            "nullable": true,
+            "description": "The owner's ML-DSA-65 signature of the manifest, base64; null for a sealing they have not countersigned yet. Required by the app once the owner's keys (owner_keys.pq) have a post-quantum key"
           },
           "envelope": {
             "type": "string",
@@ -3451,6 +3625,7 @@
           "sealed_version",
           "manifest",
           "manifest_signature",
+          "manifest_pq_signature",
           "owner_keys"
         ]
       },
@@ -3553,6 +3728,11 @@
             "type": "string",
             "description": "The owner's signature of the manifest, base64"
           },
+          "manifest_pq_signature": {
+            "type": "string",
+            "nullable": true,
+            "description": "The owner's ML-DSA-65 signature of the manifest, base64; null for a sealing they have not countersigned yet"
+          },
           "envelope": {
             "type": "string",
             "description": "The encrypted secret, base64"
@@ -3583,6 +3763,7 @@
           "sealed_version",
           "manifest",
           "manifest_signature",
+          "manifest_pq_signature",
           "envelope",
           "claim_id",
           "shares",
@@ -3918,11 +4099,21 @@
           },
           "fingerprint": {
             "type": "string",
-            "description": "hex SHA-256 of both keys; its first 30 digits are the security code"
+            "description": "hex SHA-256 of the X-Wing and Ed25519 keys: what manifests name; its first 30 digits are the security code while the keys have no post-quantum key"
           },
           "signature": {
             "type": "string",
             "description": "The user's signature of these keys, base64"
+          },
+          "pq": {
+            "nullable": true,
+            "description": "The post-quantum signing key, signed by both keys; null until the user's phone added it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PqKeysDto"
+              }
+            ]
           },
           "usable_from": {
             "type": "string",
@@ -3979,6 +4170,7 @@
           "signing_public_key",
           "fingerprint",
           "signature",
+          "pq",
           "usable_from",
           "created_at",
           "proven_on",
@@ -4015,6 +4207,18 @@
             "maxLength": 200,
             "format": "base64",
             "description": "Ed25519 signature, base64, by the signing key over the RFC 8785 JSON of {type: 'behyndme/v1/key-registration', user_id, key_version, kem_public_key, signing_public_key}"
+          },
+          "pq_signing_public_key": {
+            "type": "string",
+            "maxLength": 2700,
+            "format": "base64",
+            "description": "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys. Required with pq_signature; an app from before it sends neither"
+          },
+          "pq_signature": {
+            "type": "string",
+            "maxLength": 4600,
+            "format": "base64",
+            "description": "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}"
           }
         },
         "required": [
@@ -4022,6 +4226,35 @@
           "kem_public_key",
           "signing_public_key",
           "signature"
+        ]
+      },
+      "AddPqKeyDto": {
+        "type": "object",
+        "properties": {
+          "key_version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "The registered key version",
+            "example": 1
+          },
+          "pq_signing_public_key": {
+            "type": "string",
+            "maxLength": 2700,
+            "format": "base64",
+            "description": "ML-DSA-65 public key (FIPS 204), base64 (1952 bytes), derived from the same seed as the other keys"
+          },
+          "pq_signature": {
+            "type": "string",
+            "maxLength": 4600,
+            "format": "base64",
+            "description": "Ed25519 signature by the signing key, then ML-DSA-65 signature by the post-quantum key (3373 bytes in all), base64, both over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key}"
+          }
+        },
+        "required": [
+          "key_version",
+          "pq_signing_public_key",
+          "pq_signature"
         ]
       },
       "KeyProofDto": {
@@ -4045,6 +4278,12 @@
             "maxLength": 200,
             "format": "base64",
             "description": "Ed25519 signature, base64, by the signing key over the RFC 8785 JSON of {type: 'behyndme/v1/key-proof', user_id, key_version, day}"
+          },
+          "pq_signature": {
+            "type": "string",
+            "maxLength": 4500,
+            "format": "base64",
+            "description": "ML-DSA-65 signature, base64 (3309 bytes), by the post-quantum key over the same JSON: required once the keys have their post-quantum key, ignored before"
           }
         },
         "required": [
@@ -4121,6 +4360,12 @@
             "maxLength": 200,
             "format": "base64",
             "description": "Ed25519 signature, base64, by the signing key over the RFC 8785 JSON of {type: 'behyndme/v1/key-backup', user_id, key_version, credential_id, synced, made_at, box_hash (hex SHA-256 of the box)}"
+          },
+          "pq_signature": {
+            "type": "string",
+            "maxLength": 4500,
+            "format": "base64",
+            "description": "ML-DSA-65 signature, base64 (3309 bytes), by the post-quantum key over the same JSON: required once the keys have their post-quantum key, ignored before"
           }
         },
         "required": [

@@ -2,7 +2,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import canonicalize from "canonicalize";
 import type { KeyCryptography } from "../application/ports.js";
 
-/** node:crypto (OpenSSL) for Ed25519 and SHA-256; RFC 8785 canonical JSON. */
+/** node:crypto (OpenSSL 3.5) for Ed25519, ML-DSA-65 and SHA-256; RFC 8785 canonical JSON. */
 export const nodeKeyCryptography: KeyCryptography = {
   canonicalJson(value) {
     const text = canonicalize(value);
@@ -19,6 +19,18 @@ export const nodeKeyCryptography: KeyCryptography = {
           x: Buffer.from(publicKey).toString("base64url"),
         },
         format: "jwk",
+      });
+      return verify(null, message, key, signature);
+    } catch {
+      return false;
+    }
+  },
+  verifyMlDsa65(publicKey, message, signature) {
+    try {
+      const key = createPublicKey({
+        key: Buffer.from(publicKey),
+        format: "raw-public",
+        asymmetricKeyType: "ml-dsa-65",
       });
       return verify(null, message, key, signature);
     } catch {

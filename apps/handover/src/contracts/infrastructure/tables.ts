@@ -60,6 +60,7 @@ export interface EnvelopesTable {
   envelope_hash: string;
   manifest: string;
   manifest_signature: Uint8Array;
+  manifest_pq_signature: Uint8Array | null;
   owner_wrap: Uint8Array;
   owner_key_version: number;
   sealed_at: ColumnType<Date, Date | undefined, Date>;

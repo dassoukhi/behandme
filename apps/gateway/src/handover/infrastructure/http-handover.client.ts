@@ -3,6 +3,7 @@ import {
   type ClaimReason,
   type ContractChanges,
   type ContractRecord,
+  type CountersignBody,
   type AuditEvent,
   type DecisionBody,
   type ChainVerification,
@@ -73,6 +74,18 @@ export class HttpHandoverClient implements HandoverClient {
     return this.http.call<ContractRecord>(userId, "POST", `${path(id)}/seal`, {
       body: { ...sealing, registered_keys: keys },
       idempotent: false,
+    });
+  }
+
+  async countersign(
+    userId: string,
+    id: string,
+    body: CountersignBody,
+    ownerKey: RegisteredKeyRecord,
+  ) {
+    await this.http.call(userId, "PUT", `${path(id)}/manifest-signature`, {
+      body: { ...body, owner_key: ownerKey },
+      idempotent: true,
     });
   }
 

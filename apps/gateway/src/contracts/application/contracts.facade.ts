@@ -5,6 +5,7 @@ import type {
   ClaimReason,
   ContractChanges,
   ContractRecord,
+  CountersignBody,
   DecisionBody,
   NewContract,
   RegisteredKeyRecord,
@@ -130,6 +131,16 @@ export class ContractsFacade {
       me,
       await this.handover.seal(me, id, sealing, keys.map(registeredKeyRecord)),
     );
+  }
+
+  /** The owner's post-quantum signature of a sealing made before their keys had it, checked with their current keys. */
+  async countersign(
+    me: string,
+    id: string,
+    body: CountersignBody,
+  ): Promise<void> {
+    const keys = await this.keys.mine(me);
+    await this.handover.countersign(me, id, body, registeredKeyRecord(keys));
   }
 
   /** Handover hands out what the caller's role may have; the gateway adds the keys to check it with. */
@@ -350,6 +361,9 @@ function registeredKeyRecord(keys: RegisteredKeys): RegisteredKeyRecord {
     key_version: keys.keyVersion,
     fingerprint: keys.fingerprint,
     signing_public_key: Buffer.from(keys.signingPublicKey).toString("base64"),
+    pq_signing_public_key: keys.pq
+      ? Buffer.from(keys.pq.signingPublicKey).toString("base64")
+      : null,
     usable_from: keys.usableFrom.toISOString(),
   };
 }

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
 } from "@nestjs/common";
 import type {
   AuditEvent,
@@ -23,6 +24,7 @@ import { SealingService } from "../application/sealing.service.js";
 import type { RegisteredKey } from "../domain/sealing.js";
 import {
   ContractChangesDto,
+  CountersignDto,
   DecisionDto,
   FileClaimDto,
   NewContractDto,
@@ -37,6 +39,9 @@ const registeredKey = (k: RegisteredKeyDto): RegisteredKey => ({
   keyVersion: k.key_version,
   fingerprint: k.fingerprint,
   signingPublicKey: bytes(k.signing_public_key),
+  pqSigningPublicKey: k.pq_signing_public_key
+    ? bytes(k.pq_signing_public_key)
+    : null,
   usableFrom: new Date(k.usable_from),
 });
 
@@ -129,8 +134,27 @@ export class ContractsController {
         })),
         manifest: body.manifest,
         manifestSignature: bytes(body.manifest_signature),
+        manifestPqSignature: body.manifest_pq_signature
+          ? bytes(body.manifest_pq_signature)
+          : null,
       },
       keys,
+    );
+  }
+
+  @Put(":id/manifest-signature")
+  @HttpCode(204)
+  countersign(
+    @ForUser() me: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: CountersignDto,
+  ): Promise<void> {
+    return this.sealing.countersign(
+      me,
+      id,
+      body.sealed_version,
+      bytes(body.pq_signature),
+      registeredKey(body.owner_key),
     );
   }
 

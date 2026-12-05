@@ -48,7 +48,7 @@ que l'ANSSI valide. Les vérifier avec l'ANSSI au moment du dépôt. Ce dossier 
 | Échange de clé (KEM) | X-Wing : ML-KEM-768 (FIPS 203) combiné à X25519 | Clé publique 1 216 octets ; graine 32 octets |
 | Dérivation de clés | HKDF-SHA256 (RFC 5869) | Sorties de 32 octets |
 | Chiffrement symétrique authentifié | AES-256-GCM | Clé 256 bits, nonce 96 bits, étiquette 128 bits |
-| Signature | Ed25519 (RFC 8032) | Clé publique 32 octets |
+| Signature | Ed25519 (RFC 8032) et ML-DSA-65 (FIPS 204), les deux exigés : signature hybride | Clés publiques de 32 et 1 952 octets ; signatures de 64 et 3 309 octets |
 | Empreinte, journal | SHA-256 | 256 bits |
 | Partage de secret | Shamir sur GF(2⁸), octet par octet | Parts de 33 octets |
 | Graine de l'utilisateur | 32 octets aléatoires, écrits en 24 mots BIP39 (phrase de secours) | 256 bits |
@@ -56,6 +56,11 @@ que l'ANSSI valide. Les vérifier avec l'ANSSI au moment du dépôt. Ce dossier 
 
 Le contenu d'une enveloppe est complété jusqu'à une taille fixe (1 à 32 Kio) avant chiffrement, pour en cacher la
 longueur.
+
+Le chiffrement à clé publique et les signatures sont hybrides, comme le recommande l'ANSSI pour la transition
+post-quantique (fiche ANSSI-FT-115, février 2026) : un algorithme classique éprouvé (X25519, Ed25519) et un algorithme
+post-quantique normalisé (ML-KEM-768, ML-DSA-65). Le résultat reste sûr tant que l'un des deux tient. La clé ML-DSA-65
+est dérivée de la même graine que les autres (ajoutée le 5 décembre 2026, sans nouvelle phrase).
 
 ## 4. Bibliothèques
 

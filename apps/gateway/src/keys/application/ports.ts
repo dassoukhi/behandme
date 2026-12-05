@@ -1,7 +1,7 @@
 import type { EventPublisher } from "../../users/application/ports.js";
 import type { KeyBackup } from "../domain/backup.js";
 import type { KeyCare, PhraseLocation } from "../domain/care.js";
-import type { RegisteredKeys } from "../domain/keys.js";
+import type { PqKey, RegisteredKeys } from "../domain/keys.js";
 import type { KeyTransfer } from "../domain/transfer.js";
 
 export interface KeyRepository {
@@ -25,6 +25,11 @@ export interface KeyRepository {
     keys: RegisteredKeys,
     reason: "reset",
   ): Promise<boolean>;
+  /**
+   * Gives the keys of `keyVersion` their post-quantum key. False when the registered keys are no longer that version,
+   * or already have one: a version's post-quantum key never changes.
+   */
+  addPq(userId: string, keyVersion: number, pq: PqKey): Promise<boolean>;
   careOf(userIds: string[]): Promise<KeyCare[]>;
   /** The next page of everyone's key care, in user id order. */
   carePage(afterUserId: string | null, limit: number): Promise<KeyCare[]>;
@@ -99,6 +104,12 @@ export const KEY_QUARANTINE = Symbol("KeyQuarantine");
 export interface KeyCryptography {
   canonicalJson(value: unknown): Uint8Array;
   verifyEd25519(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array,
+  ): boolean;
+  /** ML-DSA-65 (FIPS 204), empty context. */
+  verifyMlDsa65(
     publicKey: Uint8Array,
     message: Uint8Array,
     signature: Uint8Array,

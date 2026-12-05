@@ -14,6 +14,7 @@ import {
   keyBackupStatement,
 } from "../domain/backup.js";
 import {
+  assertPqSignature,
   type FactorVerificationAge,
   recentlyVerified,
   ReverificationRequired,
@@ -82,7 +83,27 @@ export class KeyBackupService {
       ) {
         throw new InvalidInputError("The backup's signature does not verify");
       }
-      if (!(await backups.put({ userId: me, ...submission, madeAt }))) {
+      const { pqSignature, ...backup } = submission;
+      if (current.pq) {
+        if (!pqSignature) {
+          throw new InvalidInputError(
+            "pq_signature is required: the keys have their post-quantum key",
+          );
+        }
+        assertPqSignature(pqSignature, "pq_signature");
+        if (
+          !this.crypto.verifyMlDsa65(
+            current.pq.signingPublicKey,
+            statement,
+            pqSignature,
+          )
+        ) {
+          throw new InvalidInputError(
+            "The backup's post-quantum signature does not verify",
+          );
+        }
+      }
+      if (!(await backups.put({ userId: me, ...backup, madeAt }))) {
         throw new ConflictError("A backup made later is already there");
       }
     });

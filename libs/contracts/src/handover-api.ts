@@ -122,6 +122,11 @@ export interface ContractRecord {
   open_claim: ClaimRecord | null;
   /** The validators' keys at the current sealing; empty while never sealed. */
   sealed_validators: SealedKey[];
+  /**
+   * The owner signed the current sealing's manifest with their post-quantum key too (ML-DSA-65); false for a
+   * sealing from before their keys had one, which their phone then countersigns; null while never sealed.
+   */
+  manifest_pq_signed: boolean | null;
   /** Owner only (empty for the others): who left, and why. */
   departures: DepartureRecord[];
   /**
@@ -180,6 +185,8 @@ export interface ReleasePackage {
   sealed_version: number;
   manifest: Record<string, unknown>;
   manifest_signature: string;
+  /** The owner's ML-DSA-65 signature of the manifest; null for a sealing they have not countersigned yet. */
+  manifest_pq_signature: string | null;
   envelope: string;
   claim_id: string;
   /** At least `threshold` shares, wrapped to the accessor. */
@@ -216,6 +223,8 @@ export interface RegisteredKeyRecord {
   fingerprint: string;
   /** Ed25519, base64. */
   signing_public_key: string;
+  /** ML-DSA-65, base64; null until the user's phone added it. */
+  pq_signing_public_key: string | null;
   usable_from: string;
 }
 
@@ -236,6 +245,14 @@ export interface SealRequestBody {
   /** Exactly the object the owner signed (the server checks the signature over its RFC 8785 JSON). */
   manifest: Record<string, unknown>;
   manifest_signature: string;
+  /** ML-DSA-65 by the owner over the same: required once the owner's keys have their post-quantum key. */
+  manifest_pq_signature?: string;
+}
+
+/** The owner's ML-DSA-65 signature of the current sealing's manifest, made after it (base64). */
+export interface CountersignBody {
+  sealed_version: number;
+  pq_signature: string;
 }
 
 /** What one participant may download of a sealed contract. Base64. */
@@ -243,6 +260,8 @@ export interface SealedMaterial {
   sealed_version: number;
   manifest: Record<string, unknown>;
   manifest_signature: string;
+  /** The owner's ML-DSA-65 signature of the manifest; null for a sealing they have not countersigned yet. */
+  manifest_pq_signature: string | null;
   /** Owner only. */
   envelope?: string;
   /** Owner only: the contract key wrapped to them. */

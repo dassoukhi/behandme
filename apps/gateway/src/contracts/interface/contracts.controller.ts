@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
@@ -26,6 +27,7 @@ import {
   SealedMaterialDTO,
 } from "./dto/contract.dto.js";
 import {
+  CountersignManifestDTO,
   CreateContractDTO,
   DecisionDTO,
   FileClaimDTO,
@@ -129,6 +131,35 @@ export class ContractsController {
     @Body() body: SealContractDTO,
   ): Promise<ContractDetailDTO> {
     return this.contracts.seal(me, id, body);
+  }
+
+  @Put(":id/manifest-signature")
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      "The owner signs, with their post-quantum key, the manifest of a sealing made before their keys had one: nothing is encrypted again. Sent again, it changes nothing.",
+  })
+  @ApiResponse({ status: 204, description: "Signed" })
+  @ApiResponse({
+    status: 400,
+    description:
+      "A signature that does not verify, or keys without their post-quantum key",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Contract not found, not the caller's, or not sealed",
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      "Sealed again meanwhile, or sealed with keys the owner has since replaced",
+  })
+  async countersign(
+    @CurrentUserId() me: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: CountersignManifestDTO,
+  ): Promise<void> {
+    await this.contracts.countersign(me, id, body);
   }
 
   @Get(":id/sealed")

@@ -118,6 +118,8 @@ export interface Sealing {
   envelopeHash: string;
   manifestText: string;
   manifestSignature: Uint8Array;
+  /** The owner's ML-DSA-65 signature of the manifest; null until they countersign a sealing from before it. */
+  manifestPqSignature: Uint8Array | null;
   ownerWrap: Uint8Array;
   ownerKeyVersion: number;
   shares: {
@@ -133,8 +135,19 @@ export interface SealingRepository {
   /** Replaces the previous sealing, if any. */
   replace(contractId: string, sealing: Sealing): Promise<void>;
   delete(contractId: string): Promise<void>;
-  /** The signed manifest (canonical JSON) of each of these contracts that is sealed. */
-  manifests(contractIds: string[]): Promise<Map<string, string>>;
+  /**
+   * Adds the owner's ML-DSA-65 signature to the sealing of that version, if it has none. False when the contract
+   * was sealed again or revoked meanwhile, or already has one.
+   */
+  countersign(
+    contractId: string,
+    sealedVersion: number,
+    signature: Uint8Array,
+  ): Promise<boolean>;
+  /** The signed manifest (canonical JSON) of each of these contracts that is sealed, and whether it is signed twice. */
+  manifests(
+    contractIds: string[],
+  ): Promise<Map<string, { text: string; pqSigned: boolean }>>;
 }
 
 export interface AuditLog {

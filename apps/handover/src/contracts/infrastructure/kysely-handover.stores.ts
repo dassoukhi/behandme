@@ -335,6 +335,9 @@ class KyselySealings implements SealingRepository {
       envelopeHash: row.envelope_hash,
       manifestText: row.manifest,
       manifestSignature: new Uint8Array(row.manifest_signature),
+      manifestPqSignature: row.manifest_pq_signature
+        ? new Uint8Array(row.manifest_pq_signature)
+        : null,
       ownerWrap: new Uint8Array(row.owner_wrap),
       ownerKeyVersion: row.owner_key_version,
       shares: shares.map((s) => ({
@@ -357,6 +360,7 @@ class KyselySealings implements SealingRepository {
         envelope_hash: sealing.envelopeHash,
         manifest: sealing.manifestText,
         manifest_signature: sealing.manifestSignature,
+        manifest_pq_signature: sealing.manifestPqSignature,
         owner_wrap: sealing.ownerWrap,
         owner_key_version: sealing.ownerKeyVersion,
       })
@@ -383,14 +387,41 @@ class KyselySealings implements SealingRepository {
       .execute();
   }
 
-  async manifests(contractIds: string[]): Promise<Map<string, string>> {
+  async countersign(
+    contractId: string,
+    sealedVersion: number,
+    signature: Uint8Array,
+  ): Promise<boolean> {
+    const row = await this.db
+      .updateTable("envelopes")
+      .set({ manifest_pq_signature: signature })
+      .where("contract_id", "=", contractId)
+      .where("sealed_version", "=", sealedVersion)
+      .where("manifest_pq_signature", "is", null)
+      .returning("contract_id")
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  async manifests(
+    contractIds: string[],
+  ): Promise<Map<string, { text: string; pqSigned: boolean }>> {
     if (contractIds.length === 0) return new Map();
     const rows = await this.db
       .selectFrom("envelopes")
-      .select(["contract_id", "manifest"])
+      .select((eb) => [
+        "contract_id",
+        "manifest",
+        eb("manifest_pq_signature", "is not", null).as("pq_signed"),
+      ])
       .where("contract_id", "in", contractIds)
       .execute();
-    return new Map(rows.map((r) => [r.contract_id, r.manifest]));
+    return new Map(
+      rows.map((r) => [
+        r.contract_id,
+        { text: r.manifest, pqSigned: Boolean(r.pq_signed) },
+      ]),
+    );
   }
 }
 

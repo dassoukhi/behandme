@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { type Generated, type Kysely, type Selectable, sql } from "kysely";
 import { DATABASE } from "@lib/platform";
 import type { KeyCare, PhraseLocation } from "../domain/care.js";
-import type { RegisteredKeys } from "../domain/keys.js";
+import type { PqKey, RegisteredKeys } from "../domain/keys.js";
 import type { KeyRepository } from "../application/ports.js";
 import type { KeyBackupsTable } from "./kysely-key-backup.repository.js";
 
@@ -13,6 +13,9 @@ interface UserKeysTable {
   signing_public_key: Uint8Array;
   fingerprint: string;
   signature: Uint8Array;
+  pq_signing_public_key: Uint8Array | null;
+  pq_signature: Uint8Array | null;
+  pq_fingerprint: string | null;
   usable_from: Date;
   created_at: Date;
   proven_on: Date | null;
@@ -28,6 +31,9 @@ interface UserKeyHistoryTable {
   signing_public_key: Uint8Array;
   fingerprint: string;
   signature: Uint8Array;
+  pq_signing_public_key: Uint8Array | null;
+  pq_signature: Uint8Array | null;
+  pq_fingerprint: string | null;
   created_at: Date;
   reason: "reset";
 }
@@ -101,6 +107,7 @@ export class KyselyKeyRepository implements KeyRepository {
       signingPublicKey: new Uint8Array(row.signing_public_key),
       fingerprint: row.fingerprint,
       signature: new Uint8Array(row.signature),
+      pq: toPq(row),
       usableFrom: row.created_at,
       createdAt: row.created_at,
     };
@@ -129,6 +136,9 @@ export class KyselyKeyRepository implements KeyRepository {
         signing_public_key: old.signing_public_key,
         fingerprint: old.fingerprint,
         signature: old.signature,
+        pq_signing_public_key: old.pq_signing_public_key,
+        pq_signature: old.pq_signature,
+        pq_fingerprint: old.pq_fingerprint,
         created_at: old.created_at,
         reason,
       })
@@ -141,6 +151,7 @@ export class KyselyKeyRepository implements KeyRepository {
         signing_public_key: keys.signingPublicKey,
         fingerprint: keys.fingerprint,
         signature: keys.signature,
+        ...pqColumns(keys.pq),
         usable_from: keys.usableFrom,
         created_at: keys.createdAt,
         // What we knew of the old keys and their phrase says nothing of the new ones.
@@ -153,6 +164,18 @@ export class KyselyKeyRepository implements KeyRepository {
       .where("user_id", "=", keys.userId)
       .execute();
     return true;
+  }
+
+  async addPq(userId: string, keyVersion: number, pq: PqKey): Promise<boolean> {
+    const row = await this.db
+      .updateTable("user_keys")
+      .set(pqColumns(pq))
+      .where("user_id", "=", userId)
+      .where("key_version", "=", keyVersion)
+      .where("pq_signing_public_key", "is", null)
+      .returning("user_id")
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   async careOf(userIds: string[]): Promise<KeyCare[]> {
@@ -233,6 +256,7 @@ export class KyselyKeyRepository implements KeyRepository {
         signing_public_key: keys.signingPublicKey,
         fingerprint: keys.fingerprint,
         signature: keys.signature,
+        ...pqColumns(keys.pq),
         usable_from: keys.usableFrom,
         created_at: keys.usableFrom,
       })
@@ -306,7 +330,32 @@ function toKeys(row: Selectable<UserKeysTable>): RegisteredKeys {
     signingPublicKey: new Uint8Array(row.signing_public_key),
     fingerprint: row.fingerprint,
     signature: new Uint8Array(row.signature),
+    pq: toPq(row),
     usableFrom: row.usable_from,
     createdAt: row.created_at,
+  };
+}
+
+/** The three columns hold the post-quantum key together, or none of them (a check of the table). */
+function toPq(row: {
+  pq_signing_public_key: Uint8Array | null;
+  pq_signature: Uint8Array | null;
+  pq_fingerprint: string | null;
+}): PqKey | null {
+  const { pq_signing_public_key, pq_signature, pq_fingerprint } = row;
+  return pq_signing_public_key && pq_signature && pq_fingerprint
+    ? {
+        signingPublicKey: new Uint8Array(pq_signing_public_key),
+        signature: new Uint8Array(pq_signature),
+        fingerprint: pq_fingerprint,
+      }
+    : null;
+}
+
+function pqColumns(pq: PqKey | null) {
+  return {
+    pq_signing_public_key: pq?.signingPublicKey ?? null,
+    pq_signature: pq?.signature ?? null,
+    pq_fingerprint: pq?.fingerprint ?? null,
   };
 }

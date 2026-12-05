@@ -2,7 +2,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import canonicalize from "canonicalize";
 import type { SealCrypto } from "../domain/sealing.js";
 
-/** node:crypto (OpenSSL) for SHA-256 and Ed25519; RFC 8785 canonical JSON. */
+/** node:crypto (OpenSSL 3.5) for SHA-256, Ed25519 and ML-DSA-65; RFC 8785 canonical JSON. */
 export const nodeSealCrypto: SealCrypto = {
   sha256Hex: (bytes) => createHash("sha256").update(bytes).digest("hex"),
   canonicalJson(value) {
@@ -20,6 +20,18 @@ export const nodeSealCrypto: SealCrypto = {
           x: Buffer.from(publicKey).toString("base64url"),
         },
         format: "jwk",
+      });
+      return verify(null, message, key, signature);
+    } catch {
+      return false;
+    }
+  },
+  verifyMlDsa65(publicKey, message, signature) {
+    try {
+      const key = createPublicKey({
+        key: Buffer.from(publicKey),
+        format: "raw-public",
+        asymmetricKeyType: "ml-dsa-65",
       });
       return verify(null, message, key, signature);
     } catch {

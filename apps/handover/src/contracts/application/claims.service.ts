@@ -330,6 +330,9 @@ export class ClaimsService {
       sealed_version: sealing.sealedVersion,
       manifest: JSON.parse(sealing.manifestText) as Record<string, unknown>,
       manifest_signature: b64(sealing.manifestSignature),
+      manifest_pq_signature: sealing.manifestPqSignature
+        ? b64(sealing.manifestPqSignature)
+        : null,
       envelope: b64(sealing.envelope),
       claim_id: claim.id,
       shares: decisions

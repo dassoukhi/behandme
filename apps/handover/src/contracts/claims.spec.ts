@@ -59,6 +59,7 @@ const registered = (
   keyVersion: P[who].key_version,
   fingerprint: P[who].fingerprint,
   signingPublicKey: b(P[who].signing_public_key),
+  pqSigningPublicKey: b(P[who].pq_signing_public_key),
   usableFrom,
 });
 
@@ -94,6 +95,7 @@ beforeEach(async () => {
     })),
     manifest: structuredClone(s.manifest),
     manifestSignature: b(s.manifest_signature),
+    manifestPqSignature: b(s.manifest_pq_signature),
   };
   const keys = new Map(
     (Object.keys(P) as Who[]).map((who) => [P[who].user_id, registered(who)]),

@@ -173,6 +173,7 @@ describe("approval", () => {
     keyVersion: 2,
     fingerprint: "f".repeat(64),
     signingPublicKey: new Uint8Array(32),
+    pqSigningPublicKey: null,
     usableFrom: new Date("2026-10-01T00:00:00Z"),
   };
   const wrap = () => {

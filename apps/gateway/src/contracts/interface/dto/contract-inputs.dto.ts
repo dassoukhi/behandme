@@ -211,6 +211,31 @@ export class SealContractDTO {
   @IsBase64()
   @MaxLength(100)
   manifest_signature: string;
+
+  @ApiPropertyOptional({
+    description:
+      "ML-DSA-65 by the owner over the same, base64 (3309 bytes): required once the owner's keys have their post-quantum key, ignored before",
+  })
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(4500)
+  manifest_pq_signature?: string;
+}
+
+/** The owner's ML-DSA-65 signature of the current sealing's manifest, for a sealing from before their post-quantum key. */
+export class CountersignManifestDTO {
+  @ApiProperty({ description: "The sealing it signs", example: 1 })
+  @IsInt()
+  @Min(1)
+  sealed_version: number;
+
+  @ApiProperty({
+    description:
+      "ML-DSA-65 by the owner's post-quantum key over the RFC 8785 JSON of the manifest, base64 (3309 bytes)",
+  })
+  @IsBase64()
+  @MaxLength(4500)
+  pq_signature: string;
 }
 
 /** Why the owner's envelope should be handed over now. */

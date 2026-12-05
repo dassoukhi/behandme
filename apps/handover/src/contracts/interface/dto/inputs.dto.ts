@@ -124,6 +124,11 @@ export class RegisteredKeyDto {
   @MaxLength(100)
   signing_public_key: string;
 
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(2700)
+  pq_signing_public_key: string | null;
+
   @IsISO8601()
   usable_from: string;
 }
@@ -168,11 +173,31 @@ export class SealDto {
   @MaxLength(100)
   manifest_signature: string;
 
+  @IsOptional()
+  @IsBase64()
+  @MaxLength(4500)
+  manifest_pq_signature?: string;
+
   @IsArray()
   @ArrayMaxSize(5)
   @ValidateNested({ each: true })
   @Type(() => RegisteredKeyDto)
   registered_keys: RegisteredKeyDto[];
+}
+
+/** The owner's ML-DSA-65 signature of the current sealing's manifest, and their current keys (from the gateway). */
+export class CountersignDto {
+  @IsInt()
+  @Min(1)
+  sealed_version: number;
+
+  @IsBase64()
+  @MaxLength(4500)
+  pq_signature: string;
+
+  @ValidateNested()
+  @Type(() => RegisteredKeyDto)
+  owner_key: RegisteredKeyDto;
 }
 
 export class RevokeDto {

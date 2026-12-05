@@ -4,6 +4,7 @@ import type {
   ClaimReason,
   ContractChanges,
   ContractRecord,
+  CountersignBody,
   DecisionBody,
   NewContract,
   RegisteredKeyRecord,
@@ -65,6 +66,7 @@ export class InMemoryHandover implements HandoverClient {
       incapacity_allowed: contract.incapacity_allowed ?? false,
       open_claim: null,
       sealed_validators: [],
+      manifest_pq_signed: null,
       claim_cooldown_until: null,
       departures: [],
     };
@@ -101,8 +103,28 @@ export class InMemoryHandover implements HandoverClient {
       version: contract.version + 1,
       accessor_id: sealing.accessor_id,
       validator_ids: sealing.validator_ids,
+      manifest_pq_signed: sealing.manifest_pq_signature !== undefined,
     });
     return record(contract, userId);
+  }
+
+  /** Records the owner's keys the gateway passed; checks only who countersigns. */
+  countersignedWith: {
+    body: CountersignBody;
+    ownerKey: RegisteredKeyRecord;
+  } | null = null;
+
+  async countersign(
+    userId: string,
+    id: string,
+    body: CountersignBody,
+    ownerKey: RegisteredKeyRecord,
+  ) {
+    const contract = this.owned(userId, id);
+    if (contract.sealed_version === 0)
+      throw new NotFoundError("This contract is not sealed");
+    this.countersignedWith = { body, ownerKey };
+    contract.manifest_pq_signed = true;
   }
 
   async sealed(userId: string, id: string): Promise<SealedMaterial> {
@@ -117,6 +139,7 @@ export class InMemoryHandover implements HandoverClient {
         accessor: { user_id: contract.accessor_id, key_version: 1 },
       },
       manifest_signature: "",
+      manifest_pq_signature: null,
       // As handover: a validator gets their own share.
       ...(index > 0 ? { share: { index, key_version: 1, wrap: "" } } : {}),
     };
@@ -225,6 +248,7 @@ export class InMemoryHandover implements HandoverClient {
       sealed_version: contract.sealed_version,
       manifest: { owner: { user_id: contract.owner_id, key_version: 1 } },
       manifest_signature: "",
+      manifest_pq_signature: null,
       envelope: "",
       claim_id: `claim-${contract.id}`,
       shares: [],

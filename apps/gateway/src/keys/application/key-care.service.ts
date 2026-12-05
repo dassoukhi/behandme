@@ -20,7 +20,7 @@ import {
   type ValidatorKeyState,
   validatorKeyState,
 } from "../domain/care.js";
-import { SIGNATURE_LENGTH } from "../domain/keys.js";
+import { assertPqSignature, SIGNATURE_LENGTH } from "../domain/keys.js";
 import { KEYS_CLOCK } from "./keys.service.js";
 import {
   KEY_CRYPTOGRAPHY,
@@ -91,7 +91,13 @@ export class KeyCareService {
   /** The phone signed today's date with the registered keys: it still holds them. */
   async prove(
     me: string,
-    proof: { keyVersion: number; day: string; signature: Uint8Array },
+    proof: {
+      keyVersion: number;
+      day: string;
+      signature: Uint8Array;
+      /** ML-DSA-65 over the same statement: required once the keys have their post-quantum key. */
+      pqSignature?: Uint8Array;
+    },
   ): Promise<void> {
     if (!acceptableProofDay(proof.day, this.clock.now())) {
       throw new InvalidInputError("The proof's day is not today");
@@ -117,6 +123,25 @@ export class KeyCareService {
       )
     ) {
       throw new InvalidInputError("The proof's signature does not verify");
+    }
+    if (keys.pq) {
+      if (!proof.pqSignature) {
+        throw new InvalidInputError(
+          "pq_signature is required: the keys have their post-quantum key",
+        );
+      }
+      assertPqSignature(proof.pqSignature, "pq_signature");
+      if (
+        !this.crypto.verifyMlDsa65(
+          keys.pq.signingPublicKey,
+          statement,
+          proof.pqSignature,
+        )
+      ) {
+        throw new InvalidInputError(
+          "The proof's post-quantum signature does not verify",
+        );
+      }
     }
     const day = new Date(`${proof.day}T00:00:00Z`);
     if (!(await this.keys.recordProof(me, proof.keyVersion, day))) {

@@ -9,13 +9,19 @@ import {
 import { TrustService } from "../../users/application/trust.service.js";
 import {
   assertWellFormed,
+  assertWellFormedPq,
   type FactorVerificationAge,
   fingerprintInput,
   type KeySubmission,
+  type PqKey,
+  type PqSubmission,
+  pqFingerprintInput,
+  pqRegistrationStatement,
   type RegisteredKeys,
   recentlyVerified,
   registrationStatement,
   ReverificationRequired,
+  splitComposite,
 } from "../domain/keys.js";
 import {
   KEY_CRYPTOGRAPHY,
@@ -119,6 +125,34 @@ export class KeysService {
     });
   }
 
+  /**
+   * Gives the current keys their post-quantum signing key (ML-DSA-65), signed by them and by itself. No
+   * reverification and no quarantine: only the holder of the registered keys can sign it, and the keys others
+   * encrypt to do not change. Sent again, the same key is accepted as it is; a version never takes another one.
+   */
+  async addPq(
+    me: string,
+    keyVersion: number,
+    submission: PqSubmission,
+  ): Promise<RegisteredKeys> {
+    assertWellFormedPq(submission);
+    const current = await this.keys.find(me);
+    if (!current) throw new NotFoundError("No keys registered yet");
+    if (current.keyVersion !== keyVersion) {
+      throw new ConflictError("The keys changed meanwhile");
+    }
+    const pq = this.signedPq(me, current, submission);
+    if (current.pq) {
+      if (current.pq.fingerprint === pq.fingerprint) return current;
+      throw new ConflictError("These keys already have their post-quantum key");
+    }
+    if (!(await this.keys.addPq(me, keyVersion, pq))) {
+      // Another request added it, or a reset replaced the keys, meanwhile: say which.
+      return this.addPq(me, keyVersion, submission);
+    }
+    return { ...current, pq };
+  }
+
   /** Well-formed keys that `me` signed for this account and version, with their fingerprint. */
   private signedKeys(me: string, submission: KeySubmission) {
     assertWellFormed(submission);
@@ -139,11 +173,64 @@ export class KeysService {
     ) {
       throw new InvalidInputError("The registration signature does not verify");
     }
+    const { pq: pqSubmission, ...classical } = submission;
     return {
       userId: me,
-      ...submission,
+      ...classical,
       fingerprint: this.crypto.sha256Hex(
         fingerprintInput(submission.kemPublicKey, submission.signingPublicKey),
+      ),
+      pq: pqSubmission ? this.signedPq(me, submission, pqSubmission) : null,
+    };
+  }
+
+  /**
+   * A post-quantum key that both keys signed for this account and version: the Ed25519 half by the classical
+   * signing key, the ML-DSA-65 half by the post-quantum key itself.
+   */
+  private signedPq(
+    me: string,
+    keys: Pick<
+      RegisteredKeys,
+      "keyVersion" | "kemPublicKey" | "signingPublicKey"
+    >,
+    submission: PqSubmission,
+  ): PqKey {
+    const statement = this.crypto.canonicalJson(
+      pqRegistrationStatement(
+        me,
+        keys.keyVersion,
+        this.crypto.toBase64(keys.kemPublicKey),
+        this.crypto.toBase64(keys.signingPublicKey),
+        this.crypto.toBase64(submission.signingPublicKey),
+      ),
+    );
+    const halves = splitComposite(submission.signature);
+    if (
+      !this.crypto.verifyEd25519(
+        keys.signingPublicKey,
+        statement,
+        halves.ed25519,
+      ) ||
+      !this.crypto.verifyMlDsa65(
+        submission.signingPublicKey,
+        statement,
+        halves.pq,
+      )
+    ) {
+      throw new InvalidInputError(
+        "The post-quantum key's signature does not verify",
+      );
+    }
+    return {
+      signingPublicKey: submission.signingPublicKey,
+      signature: submission.signature,
+      fingerprint: this.crypto.sha256Hex(
+        pqFingerprintInput(
+          keys.kemPublicKey,
+          keys.signingPublicKey,
+          submission.signingPublicKey,
+        ),
       ),
     };
   }

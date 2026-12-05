@@ -249,6 +249,14 @@ export class ContractDTO {
 
   @ApiProperty({
     description:
+      "The owner signed the current sealing's manifest with their post-quantum key too; false for a sealing from before their keys had one, which their phone countersigns (PUT /contracts/{id}/manifest-signature); null while never sealed",
+    nullable: true,
+    type: Boolean,
+  })
+  manifest_pq_signed: boolean | null;
+
+  @ApiProperty({
+    description:
       "Owner only (empty for the others): the participants who left, to replace by sealing again",
     type: () => [DepartureDTO],
   })
@@ -399,6 +407,14 @@ export class SealedMaterialDTO implements SealedMaterial {
   manifest_signature: string;
 
   @ApiProperty({
+    description:
+      "The owner's ML-DSA-65 signature of the manifest, base64; null for a sealing they have not countersigned yet. Required by the app once the owner's keys (owner_keys.pq) have a post-quantum key",
+    nullable: true,
+    type: String,
+  })
+  manifest_pq_signature: string | null;
+
+  @ApiProperty({
     description: "Owner only: the encrypted secret, base64",
     required: false,
   })
@@ -463,6 +479,14 @@ export class ReleasePackageDTO {
 
   @ApiProperty({ description: "The owner's signature of the manifest, base64" })
   manifest_signature: string;
+
+  @ApiProperty({
+    description:
+      "The owner's ML-DSA-65 signature of the manifest, base64; null for a sealing they have not countersigned yet",
+    nullable: true,
+    type: String,
+  })
+  manifest_pq_signature: string | null;
 
   @ApiProperty({ description: "The encrypted secret, base64" })
   envelope: string;

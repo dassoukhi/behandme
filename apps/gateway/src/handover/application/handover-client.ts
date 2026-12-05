@@ -4,6 +4,7 @@ import type {
   ClaimReason,
   ContractChanges,
   ContractRecord,
+  CountersignBody,
   DecisionBody,
   NewContract,
   RegisteredKeyRecord,
@@ -34,6 +35,13 @@ export interface HandoverClient {
     sealing: SealRequestBody,
     keys: RegisteredKeyRecord[],
   ): Promise<ContractRecord>;
+  /** The owner's ML-DSA-65 signature of the current sealing; `ownerKey`: their current registered keys. */
+  countersign(
+    userId: string,
+    id: string,
+    body: CountersignBody,
+    ownerKey: RegisteredKeyRecord,
+  ): Promise<void>;
   /** What the user's role may have of the sealed contract. */
   sealed(userId: string, id: string): Promise<SealedMaterial>;
   revoke(
