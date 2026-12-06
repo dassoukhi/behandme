@@ -1,6 +1,6 @@
 # Questions à un avocat
 
-BehyndMe, avant le lancement · 22 novembre 2026
+BehyndMe, avant le lancement · 6 décembre 2026
 
 Ce que nous aimerions savoir avant de lancer l'app, surtout sur le sort des enveloppes d'une personne décédée quand ses
 héritiers demandent la fermeture de son compte.
@@ -125,6 +125,16 @@ les participants lisent et qui est effacée à la fin de la demande. Jamais pour
   ans après le dernier échange.
 - Les héritiers d'une personne vivante n'ont pas de droit sur son compte. Que répondre à son représentant légal s'il en
   demande la fermeture ?
+
+### Le nom de la société
+
+**L'éditeur de l'app serait une SASU, immatriculée sous le nom « Dassoft ». La marque déposée à son nom serait
+« BehyndMe ».**
+
+- À l'oral, « Dassoft » est très proche de « Dassault », et la société éditera des logiciels, comme Dassault Systèmes.
+  Utilisé seulement comme dénomination sociale, sans dépôt de marque, ce nom nous expose-t-il à une action au titre de
+  leur marque renommée ?
+- Dans quelles classes déposer « BehyndMe » : 9 et 42 suffisent-elles ?
 
 ### La suite
 

@@ -13,7 +13,7 @@ documents changent dans le même commit, comme la politique.
 | [violation-de-donnees.md](violation-de-donnees.md) | Que faire en cas de violation de données (art. 33 et 34) | Prête |
 | [demandes-heritiers.md](demandes-heritiers.md) | Traiter une demande d'héritiers ou de fermeture d'un compte (art. 85 de la loi Informatique et Libertés) | Prête |
 | [declaration-cryptologie.md](declaration-cryptologie.md) | Dossier technique de la déclaration à l'ANSSI (art. 30 de la LCEN) | À déposer |
-| [questions-avocat.md](questions-avocat.md) | Questions aux avocats : l'enveloppe comme directive, l'incapacité, le support | À envoyer |
+| [questions-avocat.md](questions-avocat.md) | Questions aux avocats : l'enveloppe comme directive, l'incapacité, le support, le nom de la société | À envoyer |
 
 ## Ce qui reste à l'éditeur
 
