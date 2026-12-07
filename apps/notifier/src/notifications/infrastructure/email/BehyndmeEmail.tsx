@@ -6,10 +6,10 @@ import {
   type EmailFact,
 } from "../../domain/email.js";
 import { LOGO_SIZE } from "./logo.js";
-import { COLORS, GMAIL_GREYS, SANS, SERIF } from "./theme.js";
+import { COLORS, SANS, SERIF } from "./theme.js";
 
-// The BehyndMe e-mail, in the app's dark "Ardoise & Or" theme: the gold logo and name (one image) on the slate
-// background, a card with the notification (greeting, its text, the key facts such as a deadline, and a
+// The BehyndMe e-mail, in the app's light theme: the gold logo and name (one image) on the ivory background, a white
+// card with the notification (greeting, its text, the key facts such as a deadline, and a
 // box that says to open the app: never a link), and the reasons for the e-mail under a fine rule. Tables and inline styles,
 // as e-mail clients ignore most modern CSS; React escapes every text it writes, so a name cannot inject
 // markup. No hidden text (no preheader filler) and no unsubscribe wording: Gmail reads both as marketing
@@ -59,72 +59,18 @@ function plainText(content: EmailContent): string {
   ].join("\n\n");
 }
 
-// One theme, dark: the e-mail says so, so that Apple Mail does not repaint it. Narrow screens get less
-// padding.
+// One theme, light: the e-mail says so, so that Apple Mail does not repaint it. Gmail's app darkens every e-mail in
+// dark mode, whatever the sender says: it inverts each color's lightness and keeps its hue, which turns this one into
+// a readable dark e-mail, so nothing counters it. It leaves images alone: the logo's gold reads on both grounds
+// (scripts/email-logo.mjs). Narrow screens get less padding.
 const CSS = `
-:root { color-scheme: dark; supported-color-schemes: dark; }
+:root { color-scheme: light; supported-color-schemes: light; }
 body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
 @media (max-width: 600px) {
   .bm-outer { padding: 16px 8px !important; }
   .bm-pad { padding-left: 24px !important; padding-right: 24px !important; }
 }
 `;
-
-// Gmail's app, in dark mode, recolors every e-mail, dark ones included: each color keeps its hue and gets the
-// opposite lightness. No setting of the sender's stops it. The counters, for Gmail only (`u + .body` matches
-// the markup Gmail wraps the body in; other clients ignore it):
-// - backgrounds, borders and rules are painted as one-color gradients, which Gmail leaves alone (fill(),
-//   Frame, Rule); the logo is an image, which it leaves alone too;
-// - every text sits inside two spans (Keep): Gmail turns their black background white, and the `difference`
-//   with that white inverts the text back; the `screen` lays it on the dark background. Out of dark mode the
-//   two blends leave the text as it is;
-// - that inversion gives a grey back, not a color (the gold would turn lavender): in Gmail, each text is the
-//   neutral grey as light as its color (GMAIL_GREYS).
-const GMAIL_CSS = `
-u + .body .gmail-screen { background: #000; mix-blend-mode: screen; }
-u + .body .gmail-difference { background: #000; mix-blend-mode: difference; }
-${Object.entries(GMAIL_GREYS)
-  .map(
-    ([grey, color]) =>
-      `u + .body .gmail-${grey} { color: ${color} !important; }`,
-  )
-  .join("\n")}
-`;
-
-/** A background Gmail's dark mode does not recolor: the color, and the same color as a gradient. */
-function fill(color: string): CSSProperties {
-  return {
-    backgroundColor: color,
-    backgroundImage: `linear-gradient(${color}, ${color})`,
-  };
-}
-
-/** The colors a text can have, and the grey it takes in Gmail. */
-const TONES = {
-  accent: { color: COLORS.accent, gmail: "ink" },
-  ink: { color: COLORS.ink, gmail: "ink" },
-  muted: { color: COLORS.muted, gmail: "muted" },
-  subtle: { color: COLORS.subtle, gmail: "subtle" },
-  danger: { color: COLORS.danger, gmail: "ink" },
-} satisfies Record<string, { color: string; gmail: keyof typeof GMAIL_GREYS }>;
-
-/** A text in its color, which Gmail's dark mode does not recolor. */
-function Keep({
-  tone,
-  children,
-}: {
-  tone: keyof typeof TONES;
-  children: ReactNode;
-}) {
-  const { color, gmail } = TONES[tone];
-  return (
-    <span className="gmail-screen">
-      <span className={`gmail-difference gmail-${gmail}`} style={{ color }}>
-        {children}
-      </span>
-    </span>
-  );
-}
 
 const presentation = {
   role: "presentation",
@@ -133,11 +79,7 @@ const presentation = {
   border: 0,
 } as const;
 
-/**
- * A box with a 1 px border, the border drawn as a fill (a CSS border's color is recolored by Gmail): the
- * border's color shows through the 1 px padding around the box. As wide as its container, or as its content
- * with `fit`.
- */
+/** A box with a 1 px border: as wide as its container, or as its content with `fit`. */
 function Frame({
   line,
   background,
@@ -157,51 +99,25 @@ function Frame({
   style?: CSSProperties;
   children: ReactNode;
 }) {
-  const width = fit ? undefined : "100%";
   return (
-    <table {...presentation} width={width} style={style}>
-      <tbody>
-        <tr>
-          <td style={{ ...fill(line), borderRadius: radius, padding: 1 }}>
-            <table {...presentation} width={width}>
-              <tbody>
-                <tr>
-                  <td
-                    className={className}
-                    style={{
-                      ...fill(background),
-                      borderRadius: radius - 1,
-                      padding,
-                    }}
-                  >
-                    {children}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  );
-}
-
-/** A 1 px hairline, drawn as a fill. */
-function Rule() {
-  return (
-    <table {...presentation} width="100%">
+    // Separate borders: collapsed ones ignore the radius.
+    <table
+      {...presentation}
+      width={fit ? undefined : "100%"}
+      style={{ borderCollapse: "separate", ...style }}
+    >
       <tbody>
         <tr>
           <td
-            height={1}
+            className={className}
             style={{
-              ...fill(COLORS.border),
-              height: 1,
-              fontSize: 1,
-              lineHeight: "1px",
+              backgroundColor: background,
+              border: `1px solid ${line}`,
+              borderRadius: radius,
+              padding,
             }}
           >
-            {" "}
+            {children}
           </td>
         </tr>
       </tbody>
@@ -221,21 +137,25 @@ function BehyndmeEmail({
     fontFamily: SANS,
     fontSize: 16,
     lineHeight: "24px",
+    color: COLORS.ink,
   };
   return (
     <html lang={content.language} dir="ltr">
       <head>
         <meta httpEquiv="Content-Type" content="text/html; charset=UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="color-scheme" content="dark" />
-        <meta name="supported-color-schemes" content="dark" />
+        <meta name="color-scheme" content="light" />
+        <meta name="supported-color-schemes" content="light" />
         <meta name="x-apple-disable-message-reformatting" />
         <title>{content.subject}</title>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
-        <style dangerouslySetInnerHTML={{ __html: GMAIL_CSS }} />
       </head>
-      <body className="body" style={fill(COLORS.canvas)}>
-        <table {...presentation} width="100%" style={fill(COLORS.canvas)}>
+      <body style={{ backgroundColor: COLORS.canvas }}>
+        <table
+          {...presentation}
+          width="100%"
+          style={{ backgroundColor: COLORS.canvas }}
+        >
           <tbody>
             <tr>
               <td
@@ -265,25 +185,29 @@ function BehyndmeEmail({
                           <h1
                             style={{
                               margin: "0 0 20px",
-                              fontFamily: SERIF,
-                              fontWeight: 400,
-                              fontSize: 26,
-                              lineHeight: "32px",
+                              fontFamily: SANS,
+                              fontWeight: 500,
+                              fontSize: 24,
+                              lineHeight: "30px",
+                              color: COLORS.ink,
                             }}
                           >
-                            <Keep tone="accent">{content.subject}</Keep>
+                            {content.subject}
                           </h1>
                           <p style={{ ...text, margin: "0 0 16px" }}>
-                            <Keep tone="ink">
-                              {copy.greeting(content.greetingName)}
-                            </Keep>
+                            {copy.greeting(content.greetingName)}
                           </p>
                           {content.paragraphs.map((paragraph, i) => (
-                            <p key={i} style={{ ...text, margin: "0 0 16px" }}>
-                              {/* The first paragraph says what happened; the others explain. */}
-                              <Keep tone={i === 0 ? "ink" : "muted"}>
-                                {paragraph}
-                              </Keep>
+                            <p
+                              key={i}
+                              style={{
+                                ...text,
+                                margin: "0 0 16px",
+                                // The first paragraph says what happened; the others explain.
+                                color: i === 0 ? COLORS.ink : COLORS.muted,
+                              }}
+                            >
+                              {paragraph}
                             </p>
                           ))}
                           {content.facts.length > 0 && (
@@ -303,7 +227,7 @@ function BehyndmeEmail({
                                 lineHeight: "22px",
                               }}
                             >
-                              <Keep tone="ink">{copy.openApp}</Keep>
+                              {copy.openApp}
                             </div>
                           </Frame>
                         </Frame>
@@ -311,30 +235,26 @@ function BehyndmeEmail({
                     </tr>
                     <tr>
                       <td style={{ paddingTop: 24 }}>
-                        <Rule />
                         <table {...presentation} width="100%">
                           <tbody>
                             <tr>
                               <td
                                 className="bm-pad"
                                 style={{
+                                  borderTop: `1px solid ${COLORS.rule}`,
                                   padding: "20px 8px 0",
                                   fontFamily: SANS,
                                   fontSize: 13,
                                   lineHeight: "20px",
+                                  color: COLORS.muted,
                                 }}
                               >
                                 <p style={{ margin: "0 0 8px" }}>
-                                  <Keep tone="subtle">
-                                    {content.critical
-                                      ? copy.why.critical
-                                      : copy.why.regular}
-                                  </Keep>
+                                  {content.critical
+                                    ? copy.why.critical
+                                    : copy.why.regular}
                                 </p>
-                                {/* A security message: readable (#94A3B8, 6.8:1), not the footer's grey. */}
-                                <p style={{ margin: 0 }}>
-                                  <Keep tone="muted">{copy.noLinks}</Keep>
-                                </p>
+                                <p style={{ margin: 0 }}>{copy.noLinks}</p>
                               </td>
                             </tr>
                           </tbody>
@@ -353,8 +273,8 @@ function BehyndmeEmail({
 }
 
 /**
- * The symbol and the name in gold, one image (Gmail's dark mode would recolor a gold text). With images off,
- * the alternative text says BehyndMe in the title's style.
+ * The symbol and the name in gold, one image (the app's title font is not loaded). With images off, the alternative
+ * text says BehyndMe in gold.
  */
 function Brand({ logoSrc }: { logoSrc: string }) {
   return (
@@ -381,64 +301,50 @@ function Brand({ logoSrc }: { logoSrc: string }) {
 
 /** The key facts, one under the other (label, then value), between hairlines: it reads on a phone. */
 function Facts({ facts }: { facts: EmailFact[] }) {
+  const line = `1px solid ${COLORS.border}`;
   return (
-    <table {...presentation} width="100%" style={{ margin: "8px 0 16px" }}>
+    <table
+      {...presentation}
+      width="100%"
+      style={{ margin: "8px 0 16px", borderBottom: line }}
+    >
       <tbody>
         {facts.map((fact, i) => (
-          <FactRow key={i} fact={fact} />
+          <tr key={i}>
+            <td style={{ borderTop: line, padding: "10px 0" }}>
+              <div
+                style={{
+                  fontFamily: SANS,
+                  fontSize: 12,
+                  lineHeight: "18px",
+                  fontWeight: 600,
+                  letterSpacing: "0.6px",
+                  textTransform: "uppercase",
+                  color: COLORS.muted,
+                }}
+              >
+                {fact.label}
+              </div>
+              <div
+                style={{
+                  fontFamily: SANS,
+                  fontSize: 16,
+                  lineHeight: "24px",
+                  fontWeight: 500,
+                  color: COLORS.ink,
+                }}
+              >
+                {fact.value}
+              </div>
+            </td>
+          </tr>
         ))}
-        <tr>
-          <td>
-            <Rule />
-          </td>
-        </tr>
       </tbody>
     </table>
   );
 }
 
-function FactRow({ fact }: { fact: EmailFact }) {
-  return (
-    <>
-      <tr>
-        <td>
-          <Rule />
-        </td>
-      </tr>
-      <tr>
-        <td style={{ padding: "10px 0" }}>
-          <div
-            style={{
-              fontFamily: SANS,
-              fontSize: 12,
-              lineHeight: "18px",
-              fontWeight: 600,
-              letterSpacing: "0.6px",
-              textTransform: "uppercase",
-            }}
-          >
-            <Keep tone="muted">{fact.label}</Keep>
-          </div>
-          <div
-            style={{
-              fontFamily: SANS,
-              fontSize: 16,
-              lineHeight: "24px",
-              fontWeight: 500,
-            }}
-          >
-            <Keep tone="ink">{fact.value}</Keep>
-          </div>
-        </td>
-      </tr>
-    </>
-  );
-}
-
-/**
- * The badge of a critical alert: the label in red on soft red, as the app's danger pill, with a red border that
- * Gmail keeps when it turns the label grey.
- */
+/** The badge of a critical alert: the label in red on soft red, as the app's danger pill. */
 function SecurityBadge({ label }: { label: string }) {
   return (
     <Frame
@@ -457,9 +363,10 @@ function SecurityBadge({ label }: { label: string }) {
           fontWeight: 600,
           letterSpacing: "0.6px",
           textTransform: "uppercase",
+          color: COLORS.danger,
         }}
       >
-        <Keep tone="danger">{label}</Keep>
+        {label}
       </div>
     </Frame>
   );

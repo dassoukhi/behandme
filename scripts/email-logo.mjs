@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Makes the header image of the notification e-mails: the app's symbol (behindMe/assets/brand/symbol.png, the
 // gold outline that scripts/brand-assets.mjs renders there) and the name "BehyndMe" in Bodoni Moda, the app's
-// title font, both painted gold on a transparent background. An image because the Gmail app's dark mode
-// recolors every text (gold turns lavender) but leaves images alone. Drawn at 3x (shown 44 px high), palette
+// title font, both painted gold on a transparent background. An image, as no web font is loaded. Drawn at 3x (shown 44 px high), palette
 // PNG, written as base64 into apps/notifier/src/notifications/infrastructure/email/logo.ts with its size, so
 // the build needs no asset copy.
 //
@@ -16,8 +15,11 @@ import { Buffer } from "node:buffer";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
-/** Champagne gold, the accent of the "Ardoise & Or" theme (behindMe/theme/tokens.js: #E2C275). */
-const GOLD = { r: 0xe2, g: 0xc2, b: 0x75 };
+/**
+ * A gold lighter than the app's accent (behindMe/theme/tokens.js: #845D0E): Gmail's dark mode darkens the e-mail's
+ * ground but leaves images alone, so the logo must read on both (3.5:1 on the ivory, 3.2:1 on what Gmail makes of it).
+ */
+const GOLD = { r: 0xa6, g: 0x7c, b: 0x1e };
 const SCALE = 3;
 /** Shown size, in CSS pixels: the symbol is a 44 px square, then a 12 px gap, then the name at 24 px. */
 const HEIGHT = 44;
