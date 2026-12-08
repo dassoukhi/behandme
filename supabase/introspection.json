@@ -1396,6 +1396,114 @@
         },
         {
           "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "id",
+          "ordinal_position": 1,
+          "data_type": "uuid",
+          "udt_name": "uuid",
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()",
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "contract_id",
+          "ordinal_position": 2,
+          "data_type": "uuid",
+          "udt_name": "uuid",
+          "is_nullable": "NO",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "owner_id",
+          "ordinal_position": 3,
+          "data_type": "text",
+          "udt_name": "text",
+          "is_nullable": "NO",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "size",
+          "ordinal_position": 4,
+          "data_type": "integer",
+          "udt_name": "int4",
+          "is_nullable": "NO",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "parts",
+          "ordinal_position": 5,
+          "data_type": "integer",
+          "udt_name": "int4",
+          "is_nullable": "NO",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "uploaded_parts",
+          "ordinal_position": 6,
+          "data_type": "ARRAY",
+          "udt_name": "_int4",
+          "is_nullable": "NO",
+          "column_default": "'{}'::integer[]",
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "created_at",
+          "ordinal_position": 7,
+          "data_type": "timestamp with time zone",
+          "udt_name": "timestamptz",
+          "is_nullable": "NO",
+          "column_default": "now()",
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "attached_at",
+          "ordinal_position": 8,
+          "data_type": "timestamp with time zone",
+          "udt_name": "timestamptz",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "column_name": "deleted_at",
+          "ordinal_position": 9,
+          "data_type": "timestamp with time zone",
+          "udt_name": "timestamptz",
+          "is_nullable": "YES",
+          "column_default": null,
+          "character_maximum_length": null,
+          "is_identity": "NO"
+        },
+        {
+          "table_schema": "handover",
           "table_name": "key_wraps",
           "column_name": "contract_id",
           "ordinal_position": 1,
@@ -3069,7 +3177,7 @@
           "table_name": "handover.contracts",
           "conname": "contracts_category_check",
           "contype": "c",
-          "definition": "CHECK ((category = ANY (ARRAY['networks'::text, 'devices'::text, 'storage'::text, 'finances'::text])))"
+          "definition": "CHECK ((category = ANY (ARRAY['letter'::text, 'memories'::text, 'networks'::text, 'devices'::text, 'storage'::text, 'finances'::text])))"
         },
         {
           "schema": "handover",
@@ -3203,6 +3311,27 @@
           "conname": "envelopes_sealed_version_check",
           "contype": "c",
           "definition": "CHECK ((sealed_version >= 1))"
+        },
+        {
+          "schema": "handover",
+          "table_name": "handover.files",
+          "conname": "files_parts_check",
+          "contype": "c",
+          "definition": "CHECK ((parts > 0))"
+        },
+        {
+          "schema": "handover",
+          "table_name": "handover.files",
+          "conname": "files_pkey",
+          "contype": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "schema": "handover",
+          "table_name": "handover.files",
+          "conname": "files_size_check",
+          "contype": "c",
+          "definition": "CHECK ((size > 0))"
         },
         {
           "schema": "handover",
@@ -3630,6 +3759,24 @@
         },
         {
           "schemaname": "handover",
+          "tablename": "files",
+          "indexname": "files_contract_id_idx",
+          "indexdef": "CREATE INDEX files_contract_id_idx ON handover.files USING btree (contract_id)"
+        },
+        {
+          "schemaname": "handover",
+          "tablename": "files",
+          "indexname": "files_owner_id_idx",
+          "indexdef": "CREATE INDEX files_owner_id_idx ON handover.files USING btree (owner_id)"
+        },
+        {
+          "schemaname": "handover",
+          "tablename": "files",
+          "indexname": "files_pkey",
+          "indexdef": "CREATE UNIQUE INDEX files_pkey ON handover.files USING btree (id)"
+        },
+        {
+          "schemaname": "handover",
           "tablename": "key_wraps",
           "indexname": "key_wraps_contract_id_user_id_key",
           "indexdef": "CREATE UNIQUE INDEX key_wraps_contract_id_user_id_key ON handover.key_wraps USING btree (contract_id, user_id)"
@@ -3990,6 +4137,12 @@
         },
         {
           "schema": "handover",
+          "table_name": "files",
+          "rls_enabled": true,
+          "rls_forced": false
+        },
+        {
+          "schema": "handover",
           "table_name": "key_wraps",
           "rls_enabled": true,
           "rls_forced": false
@@ -4281,6 +4434,17 @@
         {
           "schemaname": "handover",
           "tablename": "envelopes",
+          "policyname": "service_access",
+          "roles": [
+            "svc_handover"
+          ],
+          "cmd": "ALL",
+          "qual": "true",
+          "with_check": "true"
+        },
+        {
+          "schemaname": "handover",
+          "tablename": "files",
           "policyname": "service_access",
           "roles": [
             "svc_handover"
@@ -4733,6 +4897,18 @@
         {
           "table_schema": "handover",
           "table_name": "envelopes",
+          "grantee": "svc_handover",
+          "privileges": "DELETE,INSERT,SELECT,UPDATE"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
+          "grantee": "postgres",
+          "privileges": "DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"
+        },
+        {
+          "table_schema": "handover",
+          "table_name": "files",
           "grantee": "svc_handover",
           "privileges": "DELETE,INSERT,SELECT,UPDATE"
         },
