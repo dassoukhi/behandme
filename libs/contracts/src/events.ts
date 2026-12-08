@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineEvent } from "./event-definition.js";
+import { CONTRACT_CATEGORIES } from "./handover-api.js";
 
 // Events exchanged between services. Routing (which queue receives which type) is in the
 // messaging.subscriptions table (supabase/migrations). Changing a payload means a new version.
@@ -54,9 +55,9 @@ export const KeysRotated = defineEvent(
 
 const contractId = z.uuid();
 const claimId = z.uuid();
-// "finances" came later: every event that carries a category still parses as before, and the services that publish and
-// consume it ship together.
-const category = z.enum(["networks", "devices", "storage", "finances"]);
+// "finances", then "letter" and "memories", came later: every event that carries a category still parses as before, and
+// the services that publish and consume it ship together.
+const category = z.enum(CONTRACT_CATEGORIES);
 
 /**
  * Handover: someone asks for the release of a contract; the owner may cancel until `contestUntil` (v2: the reason they

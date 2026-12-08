@@ -99,9 +99,12 @@ describe("copy", () => {
     contestDays: 7,
   };
   const categories = {
-    networks: ["Réseaux sociaux", "Social media"],
+    letter: ["Lettre", "Letter"],
+    memories: ["Souvenirs et documents", "Memories and documents"],
+    networks: ["Réseaux sociaux et cloud", "Social media and cloud"],
     devices: ["Appareils", "Devices"],
-    storage: ["Stockage en ligne", "Online storage"],
+    // From before the merge: the same name.
+    storage: ["Réseaux sociaux et cloud", "Social media and cloud"],
   } as const;
 
   it.each(Object.entries(templates))(

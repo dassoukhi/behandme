@@ -42,6 +42,8 @@ const VARIANTS = [
   { ...SAMPLE, incapacityAllowed: false },
   { ...SAMPLE, claimReason: "death" },
   { ...SAMPLE, category: "finances" },
+  { ...SAMPLE, category: "letter" },
+  { ...SAMPLE, category: "memories" },
   { ...SAMPLE, last: false },
   ...REASONS.map((reason) => ({ ...SAMPLE, reason })),
 ];
@@ -186,6 +188,21 @@ describe("those named in an envelope", () => {
       ),
     ).toContain("with the approval of both of their validators.");
   });
+
+  it.each(["letter", "memories"])(
+    "do not call what a %s envelope holds an access, and keep its limits",
+    (category) => {
+      const draft = templates.chosenAsAccessor({ ...SAMPLE, category });
+      const fr = read(draft, "fr");
+      expect(fr).not.toContain("Ces accès");
+      expect(fr).toContain(
+        "Son contenu ne vous donnera aucun droit sur ses biens. S'il comprend un accès, servez-vous-en seulement pour ce que Camille vous aura demandé.",
+      );
+      expect(read(draft, "en")).toContain(
+        "What it holds will give you no right to their property. If it includes an access, use it only for what Camille will have asked of you.",
+      );
+    },
+  );
 });
 
 // The owner learns who refused their role, and what to do: choose someone else and seal again. A deleted account is
@@ -217,10 +234,10 @@ describe("a participant who left", () => {
     });
     const { push, email } = read(draft);
     expect(push).toBe(
-      "Un validateur de votre enveloppe « Réseaux sociaux » a refusé son rôle : sa part ne servira pas. Scellez-la à nouveau pour en choisir un autre.",
+      "Un validateur de votre enveloppe « Réseaux sociaux et cloud » a refusé son rôle : sa part ne servira pas. Scellez-la à nouveau pour en choisir un autre.",
     );
     expect(email).toContain(
-      "Léa Petit a refusé d'être validateur de votre enveloppe « Réseaux sociaux » : sa part de la clé ne servira pas.",
+      "Léa Petit a refusé d'être validateur de votre enveloppe « Réseaux sociaux et cloud » : sa part de la clé ne servira pas.",
     );
     expect(
       read(
@@ -231,7 +248,7 @@ describe("a participant who left", () => {
         }),
       ).email,
     ).toContain(
-      "Léa Petit a refusé d'être le destinataire de votre enveloppe « Réseaux sociaux » : cette personne ne la voit plus et ne pourra pas l'ouvrir. Pour que cette enveloppe puisse encore être transmise, choisissez un autre destinataire",
+      "Léa Petit a refusé d'être le destinataire de votre enveloppe « Réseaux sociaux et cloud » : cette personne ne la voit plus et ne pourra pas l'ouvrir. Pour que cette enveloppe puisse encore être transmise, choisissez un autre destinataire",
     );
   });
 
@@ -299,7 +316,7 @@ describe("a claim and its reason", () => {
   it("tells a validator the reason given, and to approve only if sure of it", () => {
     const validator = read(templates.claimFiledForValidator(SAMPLE));
     expect(validator.email).toContain(
-      "Léa Petit demande la transmission de l'enveloppe « Réseaux sociaux » de Camille Martin, en indiquant que Camille ne peut plus agir.",
+      "Léa Petit demande la transmission de l'enveloppe « Réseaux sociaux et cloud » de Camille Martin, en indiquant que Camille ne peut plus agir.",
     );
     expect(validator.email).toContain(
       "n'approuvez que si vous en êtes sûr ; sinon, refusez.",

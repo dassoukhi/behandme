@@ -3,7 +3,10 @@
 
 export const HANDOVER_AUDIENCE = "handover";
 
+/** `networks` is social media and cloud. `storage` is its cloud half from before the merge: same name, no longer offered. */
 export const CONTRACT_CATEGORIES = [
+  "letter",
+  "memories",
   "networks",
   "devices",
   "storage",

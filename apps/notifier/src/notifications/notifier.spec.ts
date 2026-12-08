@@ -564,7 +564,7 @@ describe("claims", () => {
     );
     expect(await inbox.list(ALICE)).toEqual([]);
     expect((await inbox.list(BOB))[0].body).toBe(
-      "Le propriétaire a annulé la demande de transmission (« Réseaux sociaux »).",
+      "Le propriétaire a annulé la demande de transmission (« Réseaux sociaux et cloud »).",
     );
     expect(await types(CAROL)).toHaveLength(1);
   });
@@ -607,7 +607,7 @@ describe("claims", () => {
       ),
     );
     expect((await inbox.list(BOB))[0].body).toBe(
-      "Le propriétaire n'a plus de compte : l'enveloppe « Réseaux sociaux » est révoquée.",
+      "Le propriétaire n'a plus de compte : l'enveloppe « Réseaux sociaux et cloud » est révoquée.",
     );
     expect(await types(CAROL)).toEqual([
       ["contract_revoked", `/contract/${CONTRACT}`],
@@ -631,7 +631,7 @@ describe("claims", () => {
       ["contract_rules_changed", `/contract/${CONTRACT}`],
     ]);
     expect((await inbox.list(CAROL))[0].body).toBe(
-      "Une demande de transmission de l'enveloppe « Réseaux sociaux » peut maintenant dire que son propriétaire ne peut plus agir.",
+      "Une demande de transmission de l'enveloppe « Réseaux sociaux et cloud » peut maintenant dire que son propriétaire ne peut plus agir.",
     );
     expect(await inbox.list(ALICE)).toEqual([]);
   });
@@ -1099,14 +1099,14 @@ describe("e-mail", () => {
     expect(row.to_address).toBe("alice@mail.fr");
     expect(row.content).toMatchObject({
       critical: true,
-      subject: "Demande de transmission : « Réseaux sociaux »",
+      subject: "Demande de transmission : « Réseaux sociaux et cloud »",
       greetingName: "Alice",
     });
     expect(row.content.paragraphs[0]).toBe(
-      "Bob Durand a demandé la transmission de votre enveloppe « Réseaux sociaux », le mercredi 14 octobre 2026 à 06:00 (UTC−4), en indiquant votre décès.",
+      "Bob Durand a demandé la transmission de votre enveloppe « Réseaux sociaux et cloud », le mercredi 14 octobre 2026 à 06:00 (UTC−4), en indiquant votre décès.",
     );
     expect(row.content.facts).toEqual([
-      { label: "Enveloppe", value: "Réseaux sociaux" },
+      { label: "Enveloppe", value: "Réseaux sociaux et cloud" },
       { label: "Demandée par", value: "Bob Durand" },
       { label: "Motif", value: "Décès" },
       {

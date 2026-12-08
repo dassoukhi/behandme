@@ -11,7 +11,7 @@ import {
 const content: EmailContent = {
   language: "fr",
   critical: true,
-  subject: "Demande de transmission : « Réseaux sociaux »",
+  subject: "Demande de transmission : « Réseaux sociaux et cloud »",
   greetingName: "Alice",
   paragraphs: ["Bob Durand a demandé la transmission."],
   facts: [],

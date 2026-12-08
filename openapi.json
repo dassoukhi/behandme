@@ -2554,6 +2554,8 @@
         "properties": {
           "category": {
             "enum": [
+              "letter",
+              "memories",
               "networks",
               "devices",
               "storage",
@@ -2862,6 +2864,8 @@
           },
           "category": {
             "enum": [
+              "letter",
+              "memories",
               "networks",
               "devices",
               "storage",
@@ -3094,6 +3098,8 @@
           },
           "category": {
             "enum": [
+              "letter",
+              "memories",
               "networks",
               "devices",
               "storage",
@@ -3322,6 +3328,8 @@
         "properties": {
           "category": {
             "enum": [
+              "letter",
+              "memories",
               "networks",
               "devices",
               "storage",

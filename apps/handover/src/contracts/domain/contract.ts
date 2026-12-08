@@ -1,6 +1,8 @@
 import { InvalidInputError } from "@lib/kernel";
 
 export const CATEGORIES = [
+  "letter",
+  "memories",
   "networks",
   "devices",
   "storage",

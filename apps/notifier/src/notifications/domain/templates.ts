@@ -375,17 +375,22 @@ export function keyCheckup(params: { userId: string }): NotificationDraft {
 
 // Claims and release. Lock-screen text names the contract's category only, never its description.
 
+// `storage`: the cloud envelopes from before networks took them in; their rows and logs keep it.
 const CATEGORY: Record<Language, Record<string, string>> = {
   fr: {
-    networks: "Réseaux sociaux",
+    letter: "Lettre",
+    memories: "Souvenirs et documents",
+    networks: "Réseaux sociaux et cloud",
     devices: "Appareils",
-    storage: "Stockage en ligne",
+    storage: "Réseaux sociaux et cloud",
     finances: "Banque et cryptomonnaies",
   },
   en: {
-    networks: "Social media",
+    letter: "Letter",
+    memories: "Memories and documents",
+    networks: "Social media and cloud",
     devices: "Devices",
-    storage: "Online storage",
+    storage: "Social media and cloud",
     finances: "Bank and crypto",
   },
 };
@@ -628,6 +633,8 @@ export function chosenAsAccessor(
   const name = contractName(params.category);
   const quorum = quorumForAccessor(params);
   const delay = days(params.contestDays);
+  // Words, photos or papers first: an access in them is the exception, so the e-mail does not start from one.
+  const personal = ["letter", "memories"].includes(params.category);
   return {
     userId: params.accessorId,
     type: "accessor_chosen",
@@ -655,7 +662,9 @@ export function chosenAsAccessor(
           paragraphs: [
             `${owner ?? "Un proche"} vous a choisi comme destinataire de son enveloppe ${name.fr}.`,
             `Elle reste scellée : vous ne pourrez l'ouvrir ${whenFor(params, first, true).fr}, avec ${quorum.fr}. ${first ?? "Cette personne"} reçoit aussitôt une alerte et dispose de ${delay.fr} pour annuler la demande.`,
-            `Ces accès ne vous donneront aucun droit sur ses biens : servez-vous-en seulement pour ce que ${first ?? "cette personne"} vous aura demandé.`,
+            personal
+              ? `Son contenu ne vous donnera aucun droit sur ses biens. S'il comprend un accès, servez-vous-en seulement pour ce que ${first ?? "cette personne"} vous aura demandé.`
+              : `Ces accès ne vous donneront aucun droit sur ses biens : servez-vous-en seulement pour ce que ${first ?? "cette personne"} vous aura demandé.`,
             `Vous n'avez rien à faire pour l'instant. Si vous ne souhaitez pas ce rôle, refusez-le dans l'app : ouvrez l'enveloppe et touchez « Refuser ce rôle ». Nous préviendrons ${first ?? "cette personne"}, qui pourra choisir quelqu'un d'autre.`,
             RIGHTS.fr,
           ],
@@ -665,7 +674,9 @@ export function chosenAsAccessor(
           paragraphs: [
             `${owner ?? "Someone close to you"} chose you as the recipient of their envelope ${name.en}.`,
             `It stays sealed: you can open it only ${whenFor(params, first, true).en}, with ${quorum.en}. ${first ? `${first} is alerted at once and has` : "They are alerted at once and have"} ${delay.en} to cancel the request.`,
-            `This access will give you no right to their property: use it only for what ${first ?? "they"} will have asked of you.`,
+            personal
+              ? `What it holds will give you no right to their property. If it includes an access, use it only for what ${first ?? "they"} will have asked of you.`
+              : `This access will give you no right to their property: use it only for what ${first ?? "they"} will have asked of you.`,
             `There is nothing to do for now. If you would rather not hold this role, decline it in the app: open the envelope and tap “Decline this role”. We will tell ${first ?? "them"}, who can then choose someone else.`,
             RIGHTS.en,
           ],
