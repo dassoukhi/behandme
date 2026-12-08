@@ -13,10 +13,10 @@ const OLD_WORDS = {
 
 // Nor the words of a will or an inheritance: BehyndMe passes on access, not property, and is no will (art. 970 of the
 // Code civil; misleading commercial practice, art. L121-2 of the Code de la consommation). The app's check-i18n.js
-// refuses the same words.
+// refuses the same words, and « coffre-fort numérique », a service the law defines (art. L103 of the CPCE).
 const SUCCESSION_WORDS = {
-  fr: /\b(testaments? numériques?|héritages? numériques?|légataires?|legs|dernières volontés|exécuteurs? testamentaires?)\b/i,
-  en: /\b(digital wills?|digital legacy|legatees?|bequests?|last wishes)\b/i,
+  fr: /\b(testaments? numériques?|héritages? numériques?|légataires?|legs|dernières volontés|exécuteurs? testamentaires?|coffres?[- ]forts? numériques?)\b/i,
+  en: /\b(digital wills?|digital legacy|legatees?|bequests?|last wishes|digital (?:safes?|vaults?))\b/i,
 } as const;
 
 // Every branch of the templates: each closing reason, both roles, with and without a quorum, the owner's own copy.

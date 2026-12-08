@@ -7,7 +7,7 @@ personnes extérieures, bêta comprise.
 | Prestataire | Rôle | Données reçues | Lieu | Transfert | DPA |
 | --- | --- | --- | --- | --- | --- |
 | Clerk | Connexion et sessions | Nom, e-mail, identifiants, sessions, IP de connexion | États-Unis | DPF, sinon clauses types | À accepter |
-| Supabase | Base de données | Toutes les données du service (contenu des enveloppes chiffré) | Paris (UE) | Aucun | À accepter |
+| Supabase | Base de données, stockage des fichiers | Toutes les données du service (contenu et fichiers des enveloppes chiffrés) | Paris (UE) | Aucun | À accepter |
 | OVHcloud | Serveur, boîte support@ et alertes@ | Requêtes du service, messages du support | France | Aucun | Inclus au contrat, à vérifier |
 | Expo | Acheminement des notifications | Jeton de l'appareil, texte de la notification | États-Unis | DPF, sinon clauses types | À accepter |
 | Apple, Google | Notifications (APNs, FCM) ; connexion avec leur compte, au choix de l'utilisateur | Jeton de l'appareil, texte de la notification | États-Unis | DPF, sinon clauses types | Conditions de leurs services |

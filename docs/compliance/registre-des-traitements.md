@@ -13,7 +13,8 @@ d'un tiers : on ajoute un proche qui a déjà son compte, en scannant son code o
 - chiffrement de bout en bout du contenu des enveloppes sur le téléphone (voir `declaration-cryptologie.md`) ;
 - clés gardées dans le trousseau du téléphone, Face ID ou code avant usage ;
 - TLS pour tous les échanges ;
-- base Supabase fermée au client (RLS : la clé publique est refusée) ;
+- base Supabase fermée au client (RLS : la clé publique est refusée), espace de stockage des fichiers privé, dont seul le
+  service `handover` a la clé ;
 - un rôle Postgres par service ;
 - journal chaîné de chaque enveloppe ;
 - journaux du serveur sans adresse IP ni agent utilisateur ;
@@ -64,16 +65,21 @@ d'un tiers : on ajoute un proche qui a déjà son compte, en scannant son code o
     - les dates, demandes et décisions ;
     - le départ d'un participant (refus de son rôle ou suppression de son compte), avec sa date ;
     - le journal chaîné ;
+    - pour les fichiers d'une enveloppe « Souvenirs et documents » : leur nombre, leur taille approximative et leurs dates
+      d'envoi ;
   - chiffrées et illisibles pour BehyndMe :
     - le secret ;
+    - les fichiers (photos et PDF : 10 au plus, 100 Mo en tout), leur nom et leur type ;
     - la clé de l'enveloppe chiffrée pour le propriétaire ;
     - une part par validateur.
 - **Destinataires :** les participants de l'enveloppe, selon leur rôle. Le secret ne s'ouvre que pour le propriétaire,
   et pour le destinataire après une transmission validée.
 - **Conservation :** tant que le compte du propriétaire existe.
-  - Une enveloppe transmise reste à son destinataire.
-  - À la suppression d'un compte, ses brouillons sont effacés. Ses enveloppes scellées sont révoquées, et leur secret et
-    leur description effacés. Il reste un identifiant technique dans les enveloppes des autres.
+  - Une enveloppe transmise reste à son destinataire, avec ses fichiers.
+  - Les fichiers sont effacés du stockage quand le propriétaire écrit un nouveau secret, révoque l'enveloppe ou supprime
+    son compte ; ceux envoyés sans scellement, sous 2 jours. Ils n'ont pas de copie de sauvegarde.
+  - À la suppression d'un compte, ses brouillons sont effacés. Ses enveloppes scellées sont révoquées, et leur secret,
+    leurs fichiers et leur description effacés. Il reste un identifiant technique dans les enveloppes des autres.
 - **Données de santé :** une demande de transmission dit pourquoi : un décès, ou que le propriétaire ne peut plus agir.
   Pour une personne vivante, ce second motif est une donnée de santé (art. 9). Il n'est possible qu'avec le
   consentement explicite du propriétaire (art. 9.2.a), qu'il donne ou retire dans l'app, à tout moment et même pendant

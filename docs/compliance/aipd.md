@@ -6,7 +6,8 @@ qui touche ce qui est gardé, qui le voit, ou les règles de transmission.
 ## 1. Le traitement
 
 BehyndMe permet de préparer la transmission de ses accès numériques (codes, identifiants, consignes) à une personne de
-confiance, pour le jour où l'on ne peut plus agir soi-même, par décès ou incapacité.
+confiance, pour le jour où l'on ne peut plus agir soi-même, par décès ou incapacité. Une enveloppe « Souvenirs et
+documents » peut aussi garder quelques photos et PDF (10 fichiers, 100 Mo en tout).
 
 Le propriétaire scelle une enveloppe sur son téléphone, pour un destinataire et 1 à 3 validateurs. Quand le destinataire
 ou un validateur demande la transmission :
@@ -16,7 +17,8 @@ ou un validateur demande la transmission :
 Aucun acte de décès n'est demandé.
 
 **Pourquoi une AIPD :**
-- des données très sensibles, mais chiffrées de bout en bout (des accès à des comptes, parfois financiers) ;
+- des données très sensibles, mais chiffrées de bout en bout (des accès à des comptes, parfois financiers ; des photos et
+  des papiers, qui peuvent montrer d'autres personnes, une pièce d'identité ou l'état de santé de quelqu'un) ;
 - un traitement qui peut révéler un décès ou une incapacité, donc l'état de santé ;
 - des droits de tiers et d'héritiers en jeu ;
 - un usage qui peut durer des décennies.
@@ -28,6 +30,7 @@ Aucun acte de décès n'est demandé.
 - **Minimisation.**
   - Le serveur ne peut pas lire le contenu des enveloppes.
   - Le nom et l'e-mail sont les seules données obligatoires.
+  - Pas de photothèque : le sélecteur du téléphone ne donne à l'app que les photos et les PDF choisis.
   - Pas de carnet d'adresses, de position, de mesure d'audience, de traceur ni de publicité.
   - Pas d'adresse IP dans les journaux du serveur.
   - Personne ne saisit les coordonnées d'un tiers : on ajoute un proche qui a son propre compte.
@@ -62,6 +65,10 @@ Aucun acte de décès n'est demandé.
 - Le serveur ne garde que des chiffrés, et des parts de clé chiffrées pour chaque validateur.
 - Les clés restent dans le trousseau du téléphone, protégées par Face ID ou le code.
 - Les manifestes sont signés et vérifiés par les téléphones.
+- Les fichiers sont chiffrés chacun avec sa propre clé, gardée dans l'enveloppe. Leur taille est arrondie. Le serveur ne
+  connaît ni leur nom ni leur type, et ne les donne au destinataire qu'après la transmission.
+- Sur le téléphone, un fichier ouvert est effacé dès qu'on le ferme ou qu'on quitte l'app. Une copie enregistrée par le
+  lecteur n'est plus protégée : l'app le lui dit avant.
 - À venir : un audit indépendant du protocole avant la sortie publique.
 
 **R2. Transmission non voulue (fausse demande, entente entre destinataire et validateurs, propriétaire injoignable).**
@@ -84,6 +91,8 @@ Aucun acte de décès n'est demandé.
 - Phrase de secours, sauvegarde par clé d'accès, transfert vers un nouveau téléphone.
 - Vérifications périodiques de la phrase et preuve hebdomadaire des clés.
 - Le propriétaire voit l'état des clés de ses validateurs et peut sceller à nouveau.
+- Les fichiers n'ont pas encore de copie de sauvegarde : l'aide demande de garder les originaux. À faire avant d'ouvrir le
+  service aux proches, avec le passage à OVHcloud Object Storage.
 - Jamais l'unanimité des validateurs : un seul validateur qui perd ses clés rendrait l'enveloppe inouvrable.
 
 **R4. Révélation (participants, catégorie, description ; une demande laisse supposer un décès ou une incapacité).**

@@ -33,7 +33,7 @@ que l'ANSSI valide. Les vérifier avec l'ANSSI au moment du dépôt. Ce dossier 
 
 | Fonction | Ce qui est protégé |
 | --- | --- |
-| Confidentialité des données stockées | Le contenu des enveloppes, illisible pour le serveur (chiffrement de bout en bout). |
+| Confidentialité des données stockées | Le contenu des enveloppes et leurs fichiers (photos, PDF), illisibles pour le serveur (chiffrement de bout en bout). |
 | Confidentialité des échanges entre téléphones | La clé d'une enveloppe chiffrée pour chaque participant ; le transfert des clés vers un nouveau téléphone. |
 | Partage de secret | La clé de l'enveloppe, répartie entre 1 à 3 validateurs (seuil : la majorité). |
 | Sauvegarde | La graine de l'utilisateur, chiffrée sous une clé d'accès (passkey, extension PRF de WebAuthn). |
@@ -55,7 +55,8 @@ que l'ANSSI valide. Les vérifier avec l'ANSSI au moment du dépôt. Ce dossier 
 | Aléa | Générateur du système (SecRandomCopyBytes sur iOS) | |
 
 Le contenu d'une enveloppe est complété jusqu'à une taille fixe (1 à 32 Kio) avant chiffrement, pour en cacher la
-longueur.
+longueur. Chaque fichier joint a sa propre clé AES-256 aléatoire, gardée dans ce contenu ; il est complété (Padmé), puis
+chiffré par morceaux de 4 Mio en AES-256-GCM.
 
 Le chiffrement à clé publique et les signatures sont hybrides, comme le recommande l'ANSSI pour la transition
 post-quantique (fiche ANSSI-FT-115, février 2026) : un algorithme classique éprouvé (X25519, Ed25519) et un algorithme
@@ -64,7 +65,8 @@ est dérivée de la même graine que les autres (ajoutée le 5 décembre 2026, s
 
 ## 4. Bibliothèques
 
-Toutes sont en JavaScript pur, épinglées à une version : `@noble/post-quantum` 0.7.1, `@noble/hashes` 2.4.0,
+Toutes sont en JavaScript pur, épinglées à une version, sauf pour les fichiers joints, chiffrés par l'AES-GCM du système
+(`expo-crypto` : CryptoKit sur iOS, `javax.crypto` sur Android) : `@noble/post-quantum` 0.7.1, `@noble/hashes` 2.4.0,
 `@noble/ciphers` 2.4.0, `@noble/curves` 2.4.0, `@scure/bip39` 2.4.0, `shamir-secret-sharing` 0.0.4 (audité),
 `canonicalize` 5.1.0 (JSON canonique, RFC 8785).
 
