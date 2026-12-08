@@ -3,6 +3,7 @@ import type { Clock, Logger } from "@lib/kernel";
 import { contractDeleted } from "../domain/audit-events.js";
 import { verifyChain } from "../domain/audit-chain.js";
 import { leaveContract, revokeContract } from "./endings.js";
+import { discardFiles } from "./files.js";
 import { CLOCK, type HandoverStore, SHA256, type Sha256Hex } from "./ports.js";
 
 /** Handover's reactions to the other services' events. Each runs in the event's transaction. */
@@ -31,6 +32,7 @@ export class HandoverEvents {
       if (contract.ownerId === userId) {
         if (contract.status === "draft") {
           await store.contracts.delete(contract.id);
+          await discardFiles(store, contract.id, now);
           await store.audit.append(
             contract.id,
             null,

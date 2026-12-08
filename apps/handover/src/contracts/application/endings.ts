@@ -14,6 +14,7 @@ import {
   roleOf,
 } from "../domain/contract.js";
 import { assertAllowed } from "../domain/lifecycle.js";
+import { discardFiles } from "./files.js";
 import type { HandoverStore } from "./ports.js";
 
 // How claims and contracts end, and how a participant leaves, shared by the users' actions (cancel, revoke,
@@ -66,7 +67,7 @@ export async function closeClaim(
 }
 
 /**
- * Revokes a contract: its open claim closes, every ciphertext is deleted (nobody can ever open it),
+ * Revokes a contract: its open claim closes, every ciphertext is deleted, files included (nobody can ever open it),
  * and the accessor and validators are told. `actor`: the owner, or null for the system.
  */
 export async function revokeContract(
@@ -88,6 +89,7 @@ export async function revokeContract(
     );
   }
   await store.sealings.delete(contract.id);
+  await discardFiles(store, contract.id, revocation.at);
   const [claim] = await store.claims.openFor([contract.id]);
   if (claim) {
     await closeClaim(store, contract, claim, {

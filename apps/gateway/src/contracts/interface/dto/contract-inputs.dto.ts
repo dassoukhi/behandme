@@ -13,6 +13,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -238,6 +239,38 @@ export class SealContractDTO {
   @IsBase64()
   @MaxLength(4600)
   pq_key_signature?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Every file the envelope now holds (memories only): reserved and sent in full, or sealed with it already. Its others are erased: left out, all of them",
+    type: [String],
+    format: "uuid",
+    maxItems: 10,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  file_ids?: string[];
+}
+
+/** The files the next sealing adds to a memories contract. */
+export class ReserveFilesDTO {
+  @ApiProperty({
+    description:
+      "Encrypted bytes of each file, every part together: 25 MB a file, 100 MB an envelope",
+    type: [Number],
+    minItems: 1,
+    maxItems: 10,
+    example: [5242880],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  sizes: number[];
 }
 
 /** The owner's ML-DSA-65 signature of the current sealing's manifest, for a sealing from before their post-quantum key. */

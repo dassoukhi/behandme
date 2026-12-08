@@ -25,6 +25,8 @@ export interface RecordExtras {
   cooldownUntil: Date | null;
   /** Canonical JSON of the signed manifest, whether the owner signed it with both keys, and with which key version. */
   manifest: { text: string; pqSigned: boolean; ownerKeyVersion: number } | null;
+  /** Files sealed with it. */
+  fileCount: number;
 }
 
 /** The contracts as `me` sees them, with their open claims, in a few queries. */
@@ -35,10 +37,11 @@ export async function recordsFor(
   now: Date,
 ): Promise<ContractRecord[]> {
   const ids = contracts.map((c) => c.id);
-  const [open, lastClosed, manifests] = await Promise.all([
+  const [open, lastClosed, manifests, files] = await Promise.all([
     store.claims.openFor(ids),
     store.claims.lastClosedBy(me, ids),
     store.sealings.manifests(ids),
+    store.files.attachedCounts(ids),
   ]);
   const decisions = await store.claims.decisions(open.map((c) => c.id));
   return contracts.map((contract) => {
@@ -53,6 +56,7 @@ export async function recordsFor(
         now,
       ),
       manifest: manifests.get(contract.id) ?? null,
+      fileCount: files.get(contract.id) ?? 0,
     });
   });
 }
@@ -85,6 +89,7 @@ export function toRecord(
       cooldownUntil: extras.cooldownUntil,
     }),
     contest_days: contract.contestDays,
+    file_count: role === "owner" ? extras.fileCount : null,
     open_claim: claim ? claimRecord(claim, decisions, contract, me) : null,
     sealed_validators: sealedValidators(
       contract,

@@ -22,6 +22,7 @@ import {
   type SealRequest,
 } from "../domain/sealing.js";
 import { revokeContract } from "./endings.js";
+import { attachFiles } from "./files.js";
 import { recordsFor } from "./records.js";
 import {
   CLOCK,
@@ -48,13 +49,14 @@ export class SealingService {
 
   /**
    * `keys`: the current public keys of the owner and of every participant named in the request, given
-   * by the gateway (which owns them).
+   * by the gateway (which owns them). `fileIds`: every file the envelope now holds; its others are erased.
    */
   async seal(
     me: string,
     id: string,
     request: SealRequest,
     keys: ReadonlyMap<string, RegisteredKey>,
+    fileIds: string[] = [],
   ): Promise<ContractRecord> {
     return this.stores.transaction(async (store) => {
       const { contract, role } = await visible(store, me, id);
@@ -91,6 +93,7 @@ export class SealingService {
           "The contract changed meanwhile: reload it and seal again",
         );
       await store.sealings.replace(id, sealing);
+      await attachFiles(store, updated, fileIds, this.clock.now());
       // Someone named in it should know it, and what their role is: a validator to keep their keys, the accessor
       // that it is not for now. Told when named, not at each re-seal.
       const { newAccessor, newValidatorIds } = namedForTheFirstTime(
@@ -217,7 +220,7 @@ export class SealingService {
     }
   }
 
-  /** Deletes every ciphertext: from now on nobody, the accessor included, can open the secret. */
+  /** Deletes every ciphertext, files included: from now on nobody, the accessor included, can open the secret. */
   async revoke(
     me: string,
     id: string,

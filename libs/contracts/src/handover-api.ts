@@ -122,6 +122,8 @@ export interface ContractRecord {
   allowed_actions: ContractAction[];
   /** Days the owner has to cancel a claim (3 to 90). */
   contest_days: number;
+  /** Owner only (null for the others): the files sealed with it. With some, its category cannot change. */
+  file_count: number | null;
   open_claim: ClaimRecord | null;
   /** The validators' keys at the current sealing; empty while never sealed. */
   sealed_validators: SealedKey[];
@@ -252,7 +254,24 @@ export interface SealRequestBody {
   manifest_signature: string;
   /** ML-DSA-65 by the owner over the same: required once the owner's keys have their post-quantum key. */
   manifest_pq_signature?: string;
+  /** Every file the envelope now holds (reserved and sent before, or sealed with it already); its others are erased. */
+  file_ids?: string[];
 }
+
+/** Encrypted bytes of each file the owner is about to send, every part together. */
+export interface ReserveFilesBody {
+  sizes: number[];
+}
+
+/** A file to send in `parts` parts: 4 MiB each (FILE_PART_BYTES), the last one the rest. */
+export interface ReservedFile {
+  id: string;
+  size: number;
+  parts: number;
+}
+
+/** The longest part of a file, encrypted. */
+export const FILE_PART_BYTES = 4 * 1024 * 1024;
 
 /** The owner's ML-DSA-65 signature of the current sealing's manifest, made after it (base64). */
 export interface CountersignBody {

@@ -4,6 +4,8 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DATABASE, signInternalToken } from "@lib/platform";
 import { startTestDatabase, type TestDatabase } from "@lib/testing";
+import { FILE_STORAGE } from "./contracts/application/ports.js";
+import { InMemoryFileStorage } from "./contracts/testing/in-memory-file-storage.js";
 
 // Handover's HTTP API as the gateway calls it: the whole app on PGlite, without background loops.
 const SECRET = "a-secret-of-at-least-thirty-two-characters";
@@ -23,6 +25,8 @@ beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DATABASE)
     .useValue(t.db)
+    .overrideProvider(FILE_STORAGE)
+    .useValue(new InMemoryFileStorage())
     .compile();
   app = moduleRef.createNestApplication({ logger: false });
   configureApp(app);
@@ -51,6 +55,7 @@ async function call(
     ...rest,
     headers: {
       "content-type": "application/json",
+      ...rest.headers,
       ...(token && { authorization: `Bearer ${token}` }),
     },
   });
@@ -138,6 +143,48 @@ describe("internal API", () => {
       });
       expect(res.status).toBe(400);
     }
+  });
+
+  it("takes and gives a file's parts as bytes, for the user the token names", async () => {
+    const contract = await (
+      await call("/contracts", {
+        method: "POST",
+        body: JSON.stringify({ ...draft, category: "memories" }),
+      })
+    ).json();
+    const path = `/contracts/${contract.id}/files`;
+    const reserve = (as: string) =>
+      call(path, {
+        method: "POST",
+        as,
+        body: JSON.stringify({ sizes: [300] }),
+      });
+    expect((await reserve("user_accessor")).status).toBe(404);
+    const reserved = await reserve("user_owner");
+    expect(reserved.status).toBe(201);
+    const [file] = await reserved.json();
+    expect(file).toMatchObject({ size: 300, parts: 1 });
+
+    const bytes = new Uint8Array(300).map((_, i) => i);
+    const part = `${path}/${file.id}/parts/1`;
+    const put = (
+      body: Uint8Array<ArrayBuffer>,
+      type = "application/octet-stream",
+    ) => call(part, { method: "PUT", body, headers: { "content-type": type } });
+    expect((await put(bytes, "text/plain")).status).toBe(415);
+    expect((await put(bytes.slice(1))).status).toBe(400);
+    expect((await put(new Uint8Array(4 * 1024 * 1024 + 1))).status).toBe(413);
+    expect((await put(bytes)).status).toBe(204);
+    // Not sealed yet: nothing to read.
+    expect((await call(part)).status).toBe(404);
+
+    await sql`update handover.files set attached_at = now() where id = ${file.id}::uuid`.execute(
+      t.db,
+    );
+    const read = await call(part);
+    expect(read.headers.get("content-type")).toBe("application/octet-stream");
+    expect(new Uint8Array(await read.arrayBuffer())).toEqual(bytes);
+    expect((await call(part, { as: "user_accessor" })).status).toBe(404);
   });
 
   it("lets a participant refuse their role, after which the contract is none of theirs", async () => {

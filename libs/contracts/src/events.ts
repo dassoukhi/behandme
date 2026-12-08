@@ -247,6 +247,13 @@ export const ClaimReminder = defineEvent(
   }),
 );
 
+/** Handover to itself: the contract has files to erase from the storage (removed, replaced, revoked, deleted). */
+export const FilesPurgeDue = defineEvent(
+  "files.purge_due",
+  1,
+  z.object({ contractId }),
+);
+
 /** Worker, hourly: handover settles every open claim past its deadline (catch-up for lost messages). */
 export const ClaimsDue = defineEvent("maintenance.claims_due", 1, z.object({}));
 

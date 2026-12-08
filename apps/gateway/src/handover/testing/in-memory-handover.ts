@@ -9,6 +9,7 @@ import type {
   NewContract,
   RegisteredKeyRecord,
   ReleasePackage,
+  ReservedFile,
   SealedMaterial,
   SealRequestBody,
 } from "@lib/contracts";
@@ -63,6 +64,7 @@ export class InMemoryHandover implements HandoverClient {
       created_at: "2026-10-14T00:00:00.000Z",
       updated_at: "2026-10-14T00:00:00.000Z",
       contest_days: contract.contest_days ?? 15,
+      file_count: 0,
       incapacity_allowed: contract.incapacity_allowed ?? false,
       open_claim: null,
       sealed_validators: [],
@@ -110,6 +112,50 @@ export class InMemoryHandover implements HandoverClient {
           ?.key_version ?? 1,
     });
     return record(contract, userId);
+  }
+
+  /** Files by id; their rules are tested in apps/handover: here, only who may. */
+  files = new Map<string, { contractId: string; parts: Uint8Array[] }>();
+
+  async reserveFiles(
+    userId: string,
+    id: string,
+    sizes: number[],
+  ): Promise<ReservedFile[]> {
+    this.owned(userId, id);
+    return sizes.map((size) => {
+      const fileId = `file-${this.files.size + 1}`;
+      this.files.set(fileId, { contractId: id, parts: [] });
+      return { id: fileId, size, parts: 1 };
+    });
+  }
+
+  async putFilePart(
+    userId: string,
+    id: string,
+    fileId: string,
+    part: number,
+    bytes: Uint8Array,
+  ) {
+    this.owned(userId, id);
+    this.file(id, fileId).parts[part - 1] = bytes;
+  }
+
+  async filePart(userId: string, id: string, fileId: string, part: number) {
+    const contract = this.visible(userId, id);
+    const role = roleOf(contract, userId);
+    if (
+      role === "validator" ||
+      (role === "accessor" && contract.status !== "released")
+    )
+      throw new NotFoundError("File not found");
+    return this.file(id, fileId).parts[part - 1];
+  }
+
+  private file(id: string, fileId: string) {
+    const file = this.files.get(fileId);
+    if (file?.contractId !== id) throw new NotFoundError("File not found");
+    return file;
   }
 
   /** Records the owner's keys the gateway passed; checks only who countersigns. */
@@ -319,6 +365,7 @@ function record(c: Stored, userId: string): ContractRecord {
     allowed_actions: actions[`${role}:${c.status}`] ?? [],
     // As handover: only the owner is given who left.
     departures: role === "owner" ? c.departures : [],
+    file_count: role === "owner" ? c.file_count : null,
     handover_possible: !c.departures.some((d) => d.user_id === c.accessor_id),
     claim_reasons:
       c.incapacity_allowed && c.category !== "finances"

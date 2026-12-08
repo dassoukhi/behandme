@@ -1,6 +1,7 @@
 import type { Executor, NewEvent } from "@lib/messaging";
 import type { Claim, ClaimStatus, Decision } from "../domain/claims.js";
 import type { AuditEntry } from "../domain/audit-events.js";
+import type { EnvelopeFile } from "../domain/files.js";
 import type { SealCrypto } from "../domain/sealing.js";
 import type { ChainEvent } from "../domain/audit-chain.js";
 import type {
@@ -155,6 +156,51 @@ export interface SealingRepository {
   >;
 }
 
+/** What the bucket holds (handover.files): a row stays until its objects are really erased. */
+export interface FileRepository {
+  find(fileId: string): Promise<EnvelopeFile | null>;
+  /** The contract's files that are not to erase, locked until the transaction ends. */
+  lockFor(contractId: string): Promise<EnvelopeFile[]>;
+  insert(
+    files: (Pick<EnvelopeFile, "contractId" | "ownerId" | "size" | "parts"> & {
+      createdAt: Date;
+    })[],
+  ): Promise<EnvelopeFile[]>;
+  /** False when the file is gone, to erase, or sealed. */
+  markUploaded(fileId: string, part: number): Promise<boolean>;
+  attach(fileIds: string[], at: Date): Promise<void>;
+  /** Marks the contract's files to erase, except `keep`; how many were. */
+  markDeleted(contractId: string, at: Date, keep: string[]): Promise<number>;
+  /** Marks to erase the files created before `before` that no sealing attached. */
+  markAbandoned(before: Date, at: Date): Promise<number>;
+  /** Files marked to erase (of one contract, or any), locked. */
+  lockDeleted(max: number, contractId?: string): Promise<EnvelopeFile[]>;
+  remove(fileIds: string[]): Promise<void>;
+  /**
+   * Encrypted bytes kept for an owner (without those to erase) and in all (with them). Held until the transaction ends:
+   * reservations run one after the other, each counting the others'.
+   */
+  lockStoredBytes(ownerId: string): Promise<{ owner: number; total: number }>;
+  /** Files sealed with each of these contracts; none: absent. */
+  attachedCounts(contractIds: string[]): Promise<Map<string, number>>;
+}
+
+/** The private bucket. One bucket per database: a file's row says nothing of where it is. */
+export interface FileStorage {
+  put(key: string, bytes: Uint8Array): Promise<void>;
+  /** Null when there is no such object. */
+  get(key: string): Promise<Uint8Array | null>;
+  /** Objects that do not exist are ignored; throws when one that exists was not deleted. */
+  delete(keys: string[]): Promise<void>;
+}
+export const FILE_STORAGE = Symbol("FileStorage");
+
+export interface FileQuotas {
+  accountBytes: number;
+  totalBytes: number;
+}
+export const FILE_QUOTAS = Symbol("FileQuotas");
+
 export interface AuditLog {
   /** Adds the next event of the contract's chain, in the current transaction. */
   append(
@@ -173,6 +219,7 @@ export interface HandoverStore {
   contracts: ContractRepository;
   sealings: SealingRepository;
   claims: ClaimRepository;
+  files: FileRepository;
   audit: AuditLog;
   events: EventPublisher;
 }

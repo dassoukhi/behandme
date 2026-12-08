@@ -1175,6 +1175,198 @@
         ]
       }
     },
+    "/api/v1/contracts/{id}/files": {
+      "post": {
+        "operationId": "ContractFilesController_reserve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveFilesDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "In the order of the sizes sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReservedFileDTO"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Too many files, too big, or not a memories contract"
+          },
+          "404": {
+            "description": "Contract not found"
+          },
+          "409": {
+            "description": "Not possible in this status"
+          },
+          "422": {
+            "description": "No room left, for the account or in all"
+          },
+          "503": {
+            "description": "The handover service or the file storage is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reserve the files the next sealing adds (owner of a memories contract they may seal). Files reserved before and never sealed are given up.",
+        "tags": [
+          "contracts"
+        ]
+      }
+    },
+    "/api/v1/contracts/{id}/files/{fileId}/parts/{part}": {
+      "put": {
+        "operationId": "ContractFilesController_putPart",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept"
+          },
+          "400": {
+            "description": "Not the part's exact length"
+          },
+          "404": {
+            "description": "Contract or file not found"
+          },
+          "409": {
+            "description": "The file is sealed, or was given up"
+          },
+          "413": {
+            "description": "Longer than a part"
+          },
+          "503": {
+            "description": "The handover service or the file storage is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send one encrypted part of a reserved file: 4 MiB (4194304 bytes), the last part the rest. Sent again, it replaces itself.",
+        "tags": [
+          "contracts"
+        ]
+      },
+      "get": {
+        "operationId": "ContractFilesController_part",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "Contract or file not found, or not the caller's to read"
+          },
+          "503": {
+            "description": "The handover service or the file storage is unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One encrypted part of a sealed file: for the owner, and for the accessor once released",
+        "tags": [
+          "contracts"
+        ]
+      }
+    },
     "/api/v1/users/me/keys/pq": {
       "put": {
         "operationId": "PqKeysController_addPq",
@@ -2962,6 +3154,12 @@
             "description": "Days the owner has to cancel a claim (3 to 90)",
             "example": 7
           },
+          "file_count": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Owner only (null for the others): the files sealed with it. With some, its category cannot change",
+            "example": 0
+          },
           "open_claim": {
             "nullable": true,
             "description": "The claim in progress; null when there is none",
@@ -3074,6 +3272,7 @@
           "my_role",
           "allowed_actions",
           "contest_days",
+          "file_count",
           "open_claim",
           "claim_cooldown_until",
           "health",
@@ -3196,6 +3395,12 @@
             "description": "Days the owner has to cancel a claim (3 to 90)",
             "example": 7
           },
+          "file_count": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Owner only (null for the others): the files sealed with it. With some, its category cannot change",
+            "example": 0
+          },
           "open_claim": {
             "nullable": true,
             "description": "The claim in progress; null when there is none",
@@ -3308,6 +3513,7 @@
           "my_role",
           "allowed_actions",
           "contest_days",
+          "file_count",
           "open_claim",
           "claim_cooldown_until",
           "health",
@@ -3458,6 +3664,16 @@
             "maxLength": 4600,
             "format": "base64",
             "description": "With pq_signing_public_key: Ed25519 by the current signing key, then ML-DSA-65 by that key, over the RFC 8785 JSON of {type: 'behyndme/v2/key-registration', user_id, key_version, kem_public_key, signing_public_key, pq_signing_public_key} (3373 bytes, base64)"
+          },
+          "file_ids": {
+            "uniqueItems": true,
+            "maxItems": 10,
+            "description": "Every file the envelope now holds (memories only): reserved and sent in full, or sealed with it already. Its others are erased: left out, all of them",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -3891,6 +4107,51 @@
           "length",
           "head_hash",
           "broken_at"
+        ]
+      },
+      "ReserveFilesDTO": {
+        "type": "object",
+        "properties": {
+          "sizes": {
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Encrypted bytes of each file, every part together: 25 MB a file, 100 MB an envelope",
+            "example": [
+              5242880
+            ],
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "sizes"
+        ]
+      },
+      "ReservedFileDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "size": {
+            "type": "number",
+            "description": "Encrypted bytes, as asked",
+            "example": 5242880
+          },
+          "parts": {
+            "type": "number",
+            "description": "Parts 1 to this one: 4 MiB each (4194304 bytes), the last the rest",
+            "example": 2
+          }
+        },
+        "required": [
+          "id",
+          "size",
+          "parts"
         ]
       },
       "AddPqKeyDto": {

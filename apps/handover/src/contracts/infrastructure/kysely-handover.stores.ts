@@ -18,11 +18,13 @@ import {
   type LeftReason,
   type Status,
 } from "../domain/contract.js";
+import type { EnvelopeFile } from "../domain/files.js";
 import type {
   AuditLog,
   ClaimRepository,
   ContractRepository,
   EventPublisher,
+  FileRepository,
   HandoverStore,
   HandoverStores,
   Sealing,
@@ -31,6 +33,7 @@ import type {
 import type {
   ClaimsTable,
   ContractsTable,
+  FilesTable,
   HandoverDatabase,
 } from "./tables.js";
 
@@ -661,6 +664,163 @@ class KyselyAuditLog implements AuditLog {
   }
 }
 
+class KyselyFiles implements FileRepository {
+  constructor(private readonly db: Db) {}
+
+  async find(fileId: string): Promise<EnvelopeFile | null> {
+    const row = await this.db
+      .selectFrom("files")
+      .selectAll()
+      .where("id", "=", fileId)
+      .executeTakeFirst();
+    return row ? toFile(row) : null;
+  }
+
+  async lockFor(contractId: string): Promise<EnvelopeFile[]> {
+    const rows = await this.db
+      .selectFrom("files")
+      .selectAll()
+      .where("contract_id", "=", contractId)
+      .where("deleted_at", "is", null)
+      .orderBy("id")
+      .forUpdate()
+      .execute();
+    return rows.map(toFile);
+  }
+
+  async insert(
+    files: (Pick<EnvelopeFile, "contractId" | "ownerId" | "size" | "parts"> & {
+      createdAt: Date;
+    })[],
+  ): Promise<EnvelopeFile[]> {
+    const added: EnvelopeFile[] = [];
+    // One by one: the ids must come back in the order of the files.
+    for (const file of files) {
+      const row = await this.db
+        .insertInto("files")
+        .values({
+          contract_id: file.contractId,
+          owner_id: file.ownerId,
+          size: file.size,
+          parts: file.parts,
+          created_at: file.createdAt,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      added.push(toFile(row));
+    }
+    return added;
+  }
+
+  async markUploaded(fileId: string, part: number): Promise<boolean> {
+    const row = await this.db
+      .updateTable("files")
+      .set({
+        uploaded_parts: sql<
+          number[]
+        >`case when ${part}::int = any(uploaded_parts) then uploaded_parts else array_append(uploaded_parts, ${part}::int) end`,
+      })
+      .where("id", "=", fileId)
+      .where("attached_at", "is", null)
+      .where("deleted_at", "is", null)
+      .returning("id")
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  async attach(fileIds: string[], at: Date): Promise<void> {
+    await this.db
+      .updateTable("files")
+      .set({ attached_at: at })
+      .where("id", "in", fileIds)
+      .where("attached_at", "is", null)
+      .execute();
+  }
+
+  async markDeleted(
+    contractId: string,
+    at: Date,
+    keep: string[],
+  ): Promise<number> {
+    let query = this.db
+      .updateTable("files")
+      .set({ deleted_at: at })
+      .where("contract_id", "=", contractId)
+      .where("deleted_at", "is", null);
+    if (keep.length > 0) query = query.where("id", "not in", keep);
+    return Number((await query.executeTakeFirst()).numUpdatedRows);
+  }
+
+  async markAbandoned(before: Date, at: Date): Promise<number> {
+    const result = await this.db
+      .updateTable("files")
+      .set({ deleted_at: at })
+      .where("created_at", "<", before)
+      .where("attached_at", "is", null)
+      .where("deleted_at", "is", null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows);
+  }
+
+  async lockDeleted(max: number, contractId?: string): Promise<EnvelopeFile[]> {
+    let query = this.db
+      .selectFrom("files")
+      .selectAll()
+      .where("deleted_at", "is not", null);
+    if (contractId) query = query.where("contract_id", "=", contractId);
+    const rows = await query.orderBy("id").limit(max).forUpdate().execute();
+    return rows.map(toFile);
+  }
+
+  async remove(fileIds: string[]): Promise<void> {
+    await this.db.deleteFrom("files").where("id", "in", fileIds).execute();
+  }
+
+  async lockStoredBytes(
+    ownerId: string,
+  ): Promise<{ owner: number; total: number }> {
+    await sql`select pg_advisory_xact_lock(hashtext('handover.files'))`.execute(
+      this.db,
+    );
+    const row = await this.db
+      .selectFrom("files")
+      .select([
+        sql<string>`coalesce(sum(size) filter (where owner_id = ${ownerId} and deleted_at is null), 0)`.as(
+          "owner",
+        ),
+        sql<string>`coalesce(sum(size), 0)`.as("total"),
+      ])
+      .executeTakeFirstOrThrow();
+    return { owner: Number(row.owner), total: Number(row.total) };
+  }
+
+  async attachedCounts(contractIds: string[]): Promise<Map<string, number>> {
+    if (contractIds.length === 0) return new Map();
+    const rows = await this.db
+      .selectFrom("files")
+      .select(["contract_id", sql<string>`count(*)`.as("count")])
+      .where("contract_id", "in", contractIds)
+      .where("attached_at", "is not", null)
+      .where("deleted_at", "is", null)
+      .groupBy("contract_id")
+      .execute();
+    return new Map(rows.map((r) => [r.contract_id, Number(r.count)]));
+  }
+}
+
+function toFile(row: Selectable<FilesTable>): EnvelopeFile {
+  return {
+    id: row.id,
+    contractId: row.contract_id,
+    ownerId: row.owner_id,
+    size: row.size,
+    parts: row.parts,
+    uploadedParts: row.uploaded_parts,
+    attached: row.attached_at !== null,
+    deleted: row.deleted_at !== null,
+  };
+}
+
 function store(db: Executor): HandoverStore {
   const scoped = handover(db);
   const outbox = new TransactionalOutbox(db, {
@@ -677,6 +837,7 @@ function store(db: Executor): HandoverStore {
     contracts: new KyselyContracts(scoped),
     sealings: new KyselySealings(scoped),
     claims: new KyselyClaims(scoped),
+    files: new KyselyFiles(scoped),
     audit: new KyselyAuditLog(scoped),
     events,
   };

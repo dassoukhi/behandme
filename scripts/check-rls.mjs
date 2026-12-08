@@ -1,5 +1,5 @@
-// Checks that the public anon key cannot read any table or call any RPC, and that
-// the service-role key (used by the API) still can. Prints counts and status codes
+// Checks that the public anon key cannot read any table, call any RPC or see any file, and that
+// the service-role key still can. Prints counts and status codes
 // only — never keys or row data. Run after every migration: npm run check:rls
 import { readFileSync } from "node:fs";
 
@@ -77,6 +77,43 @@ for (const path of rpcs) {
     `${ok ? "✓" : "✗"} rpc   ${path.slice(5).padEnd(16)} anon: HTTP ${res.status} ${code ?? ""}`,
   );
 }
+
+// The bucket of the envelopes' files: private, and nothing in it for the anon key. Listing with a key that has no right
+// answers an empty list, so an object the service key sees is asked for too.
+const BUCKET = "envelope-files";
+const storage = (path, key, init = {}) =>
+  fetch(`${url}/storage/v1/${path}`, {
+    ...init,
+    headers: headers(key, { "Content-Type": "application/json" }),
+  });
+const list = async (key, prefix) => {
+  const res = await storage(`object/list/${BUCKET}`, key, {
+    method: "POST",
+    body: JSON.stringify({ prefix, limit: 1 }),
+  });
+  const items = res.ok ? await res.json() : [];
+  return Array.isArray(items) ? items : [];
+};
+const bucket = await storage(`bucket/${BUCKET}`, service);
+if (!bucket.ok) {
+  console.log(`? files ${BUCKET}: no such bucket (HTTP ${bucket.status})`);
+} else {
+  const { public: isPublic } = await bucket.json();
+  const [folder] = await list(service, "");
+  const [part] = folder ? await list(service, `${folder.name}/`) : [];
+  const path = part ? `${folder.name}/${part.name}` : "none/1";
+  const reads = await Promise.all([
+    storage(`object/authenticated/${BUCKET}/${path}`, anon),
+    storage(`object/public/${BUCKET}/${path}`, anon),
+  ]);
+  const seen = (await list(anon, "")).length;
+  const ok = isPublic === false && seen === 0 && reads.every((r) => !r.ok);
+  if (!ok) leaks++;
+  console.log(
+    `${!ok ? "✗" : part ? "✓" : "?"} files ${BUCKET}   ${isPublic ? "PUBLIC" : "private"}   anon: lists ${seen}, reads HTTP ${reads.map((r) => r.status).join(", ")}${part ? "" : "   (empty: inconclusive)"}`,
+  );
+}
+
 console.log(
   leaks
     ? `\nRLS CHECK FAILED: ${leaks} leak(s)`

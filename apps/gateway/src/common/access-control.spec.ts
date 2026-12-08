@@ -763,6 +763,57 @@ describe("sealing: who may, with whose keys", () => {
   });
 });
 
+describe("files: the owner's, then the accessor's once released", () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  let fileId: string;
+
+  beforeEach(async () => {
+    [{ id: fileId }] = await contracts.reserveFiles(OWNER, contractId, [3]);
+    await contracts.putFilePart(OWNER, contractId, fileId, 1, bytes);
+  });
+
+  it.each([ACCESSOR, VALIDATOR, STRANGER])(
+    "%s can neither add nor change one",
+    async (who) => {
+      await expect(
+        contracts.reserveFiles(who, contractId, [3]),
+      ).rejects.toThrow(NotFoundError);
+      await expect(
+        contracts.putFilePart(who, contractId, fileId, 1, new Uint8Array(3)),
+      ).rejects.toThrow(NotFoundError);
+      expect(await contracts.filePart(OWNER, contractId, fileId, 1)).toEqual(
+        bytes,
+      );
+    },
+  );
+
+  it.each([
+    [OWNER, true, true],
+    [ACCESSOR, false, true],
+    [VALIDATOR, false, false],
+    [STRANGER, false, false],
+  ])(
+    "%s reads one before the release: %s, after: %s",
+    async (who, before, after) => {
+      for (const [status, can] of [
+        ["active", before],
+        ["claimed", before],
+        ["released", after],
+      ] as const) {
+        handover.contracts[0].status = status;
+        const read = contracts.filePart(who, contractId, fileId, 1);
+        if (can) expect(await read).toEqual(bytes);
+        else await expect(read).rejects.toThrow(NotFoundError);
+      }
+    },
+  );
+
+  it("tells only the owner how many there are", async () => {
+    expect((await contracts.get(OWNER, contractId)).file_count).toBe(0);
+    expect((await contracts.get(VALIDATOR, contractId)).file_count).toBeNull();
+  });
+});
+
 describe("claims and release: who may, with whose keys", () => {
   const sealing = {
     expected_version: 1,

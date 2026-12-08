@@ -30,6 +30,20 @@ service name and the correlation id of the request or event.
    `postgresql://svc_notifier.<project-ref>:<password>@<pooler host>:6543/postgres` (the pooler host is in
    Supabase > Connect).
 
+## File storage, once
+
+The files of the envelopes are in the private bucket `envelope-files`, which migration `20261208180000` creates on
+Supabase. Handover reaches it with S3 keys, which open every bucket of the project and bypass its rules: they stay on
+the server and in the local `.env.handover`, never in git nor in the app.
+
+1. Supabase > Storage > Settings (S3): create an access key; note the endpoint and the region.
+2. Set the five `FILES_S3_*` variables (`deploy/vm/env-example/handover.env`) on the server **and** in the local
+   `.env.handover`, with the same bucket: both use the same database, so either may be the one that erases a file.
+   Handover does not start with only some of them; with none, no file can be added.
+3. `node --env-file=.env.handover scripts/check-file-storage.mjs` writes, reads, overwrites and deletes an object of
+   its own, and says whether the storage does what handover needs.
+4. `npm run check:rls`: the project's public key must not see the bucket.
+
 ## Local development
 
 ```bash

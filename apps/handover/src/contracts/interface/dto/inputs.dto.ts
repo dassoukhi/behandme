@@ -13,6 +13,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -178,11 +179,25 @@ export class SealDto {
   @MaxLength(4500)
   manifest_pq_signature?: string;
 
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  file_ids?: string[];
+
   @IsArray()
   @ArrayMaxSize(5)
   @ValidateNested({ each: true })
   @Type(() => RegisteredKeyDto)
   registered_keys: RegisteredKeyDto[];
+}
+
+/** Their number and size are checked by domain/files.ts. */
+export class ReserveFilesDto {
+  @IsArray()
+  @IsInt({ each: true })
+  sizes: number[];
 }
 
 /** The owner's ML-DSA-65 signature of the current sealing's manifest, and their current keys (from the gateway). */

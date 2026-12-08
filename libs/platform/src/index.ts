@@ -1,3 +1,4 @@
+export { BINARY_TYPE, BinaryBody } from "./binary-body.js";
 export {
   CORRELATION_HEADER,
   correlationMiddleware,

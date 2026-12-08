@@ -225,6 +225,15 @@ export class ContractDTO {
   contest_days: number;
 
   @ApiProperty({
+    description:
+      "Owner only (null for the others): the files sealed with it. With some, its category cannot change",
+    type: "integer",
+    nullable: true,
+    example: 0,
+  })
+  file_count: number | null;
+
+  @ApiProperty({
     description: "The claim in progress; null when there is none",
     type: () => ClaimDTO,
     nullable: true,
@@ -514,4 +523,20 @@ export class ReleasePackageDTO {
     nullable: true,
   })
   owner_keys: PublicKeysDto | null;
+}
+
+/** A file to send in `parts` parts, under the id the phone encrypts it for. */
+export class ReservedFileDTO {
+  @ApiProperty({ format: "uuid" })
+  id: string;
+
+  @ApiProperty({ description: "Encrypted bytes, as asked", example: 5242880 })
+  size: number;
+
+  @ApiProperty({
+    description:
+      "Parts 1 to this one: 4 MiB each (4194304 bytes), the last the rest",
+    example: 2,
+  })
+  parts: number;
 }

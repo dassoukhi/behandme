@@ -27,6 +27,7 @@ import {
 } from "../domain/contract.js";
 import { assertAllowed } from "../domain/lifecycle.js";
 import { closeClaim, leaveContract } from "./endings.js";
+import { discardFiles } from "./files.js";
 import { recordsFor } from "./records.js";
 import {
   CLOCK,
@@ -118,6 +119,15 @@ export class ContractsService {
             ? undefined
             : contract.validatorIds.length,
       });
+      // Only memories hold files: with some, the category stays (a new sealing without files frees it).
+      if (
+        changed.category !== undefined &&
+        (await store.files.attachedCounts([id])).has(id)
+      ) {
+        throw new ConflictError(
+          "This contract holds files: its category cannot change",
+        );
+      }
       const current =
         withdrawal && contract.status === "claimed"
           ? await this.closeIncapacityClaim(store, me, contract)
@@ -187,6 +197,7 @@ export class ContractsService {
       const { contract, role } = await this.visible(store, me, id);
       assertAllowed("delete", contract, role);
       await store.contracts.delete(id);
+      await discardFiles(store, id, this.clock.now());
       await store.audit.append(id, me, contractDeleted("owner"));
     });
   }

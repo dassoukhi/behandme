@@ -14,7 +14,7 @@ One NestJS app per service in `apps/`, each deployed separately. The mobile app 
 | Service    | Responsibility                                                                                                                                       | Owns (Postgres schema)                                                          | Exposes                                                         |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `gateway`  | Clerk authentication, access control, response composition, public OpenAPI (`openapi.json`). Identity domain: profiles, trust links, public E2E keys | `core`: users, trusted, user_keys (+ history), invitations, contact_codes       | Public REST API `/api/v1/*`                                     |
-| `handover` | Whole contract life cycle: draft, sealing (encrypted vault), claims, votes, deadlines, release, revocation; hash-chained audit log                   | `handover`: contracts, envelopes, key_wraps, claims, decisions, contract_events | Internal API (commands and queries from the gateway) and events |
+| `handover` | Whole contract life cycle: draft, sealing (encrypted vault), claims, votes, deadlines, release, revocation; hash-chained audit log                   | `handover`: contracts, envelopes, key_wraps, files (their objects in a private bucket), claims, decisions, contract_events | Internal API (commands and queries from the gateway) and events |
 | `notifier` | In-app notifications, Expo push and e-mail (Resend), preferences, push tokens, deliveries and their receipts                                         | `notify`: notifications, push_tokens, preferences, deliveries, people, email_deliveries | Internal API (inbox, devices, settings) and event consumers     |
 | `worker`   | Schedules recurring jobs (push receipts, claims catch-up, audit-log verification, retention, key care)                                               | `ops`: job_runs                                                                 | Nothing public; driven by pg_cron ticks and its queue           |
 
@@ -56,7 +56,7 @@ shared through `libs/contracts` (e.g. `notifier-api.ts`); the gateway keeps its 
   (`TrustAdded.create`) and when consuming (`on(TrustAdded, handler)`); a payload that does not match is
   dead-lettered at once. Today: `trust.added`, `keys.rotated`, `user.deleted`, `claim.filed`,
   `claim.quorum_reached`, `claim.reminder`, `claim.closed`, `contract.released`, `claim.reminder_due` and
-  `claim.deadline_due` (handover to itself, delayed), `contract.revoked`, `participant.left`, `scheduler.tick`, `maintenance.push_receipts_due`, `maintenance.claims_due`,
+  `claim.deadline_due` (handover to itself, delayed), `files.purge_due` (handover to itself), `contract.revoked`, `participant.left`, `scheduler.tick`, `maintenance.push_receipts_due`, `maintenance.claims_due`,
   `maintenance.retention_due`, `maintenance.key_care_due`, `keys.care_reminder`, `contract.sealed` (to the
   validators a sealing names: someone counts on them, keep your keys; not to the accessor, whose keys can be
   replaced up to the claim, since validators re-wrap their shares to the accessor's current keys),
@@ -188,6 +188,26 @@ envelope, the owner's wrapped key, one wrapped share per validator and the signe
 passes along (`domain/sealing.ts`; the envelope must be padded, format 2: 1 KiB, or a power of two up to 32 KiB,
 so that its size does not give the secret's length) and keeps only the current sealing. Revocation and cancellation are always decided by
 handover, the single authority on the life cycle, which removes "revoke vs release" races.
+
+**Files** (`domain/files.ts`, `application/files.service.ts`). Only a `memories` envelope holds files: 10 at most, 25 MB
+each, 100 MB in all. The phone encrypts them part by part under keys that travel inside the sealed envelope (the app's
+`docs/crypto-protocol.md`): the server knows how many there are and their padded size, never their name, type or
+content. The owner reserves them all at once (`POST /contracts/:id/files`, which gives up those reserved before and
+never sealed), sends each part as bytes (`PUT …/files/:fileId/parts/:n`, 4 MiB, the last the rest), then seals with
+`file_ids`, the full list of what the envelope now holds: in the sealing's transaction those are attached (and can no
+longer change) and the contract's others are marked to erase. Left out, all of them are: an app from before files
+cannot read such an envelope, so it can only replace its secret. While files are attached, the category cannot change.
+A part is read by the owner, and by the accessor once released; anyone else gets 404. `file_count` is the owner's alone.
+
+The objects are in a private bucket that only handover reaches, through the S3 API (`infrastructure/s3-file-storage.ts`;
+Supabase Storage now, OVHcloud before other people's envelopes: other settings, and the objects to copy). An object's
+key is the file's id and the part's number: the bucket alone links nothing to anyone. A revocation, a deleted draft, a
+deleted account and a replaced file mark the rows in the same transaction and publish `files.purge_due`, which deletes the
+objects, then the rows; a row therefore stays until its objects are gone, and the daily retention catches what failed
+and the uploads given up for 24 hours. A released envelope keeps its files. `FILES_ACCOUNT_MAX_MB` (200) and
+`FILES_TOTAL_MAX_MB` (900) refuse a reservation (422) before the storage is full. **One bucket per database**: services
+sharing a database share its queue, so any of them may be the one that erases. Without `FILES_S3_*`, no file can be
+added.
 
 **Claims and release** (`apps/handover/src/contracts/application/claims.service.ts`). A claim moves the
 contract to `claimed` and publishes `claim.filed` (the owner's alert is critical) and `claim.deadline_due`,

@@ -28,6 +28,8 @@ delivery order are in `docs/architecture.md`.
 - `npm run check:deps` — dependency rules (`.dependency-cruiser.cjs`), see "Monorepo layout".
 - `npm run check:rls` — proves the anon key reads no table and calls no RPC (counts and status codes
   only). Run after every migration.
+- `node --env-file=.env.handover scripts/check-file-storage.mjs` — writes, reads and deletes an object of its own in the
+  bucket of the envelopes' files. Run it when the storage or its keys change.
 - `npm run check:schema` — replays the migrations on PGlite and compares them with the hosted schema
   captured in `supabase/introspection.json`. Run after the user applies a migration. It runs in UTC, like the
   hosted database: a constant timestamptz default (`'epoch'`) prints in the session's time zone.
@@ -113,7 +115,10 @@ must:
   log, which every participant reads, records the departure); sealed material by role (`GET /contracts/:id/sealed`, with the owner's keys that
   signed it, and the accessor's current keys for a validator): the owner gets the envelope and their wrapped
   key, a validator their own share, the accessor only the signed manifest until release, then the release
-  package (`GET /contracts/:id/release`) and nobody else; handover checks every
+  package (`GET /contracts/:id/release`) and nobody else; the encrypted files of a `memories` contract (the only category
+  that holds some, and keeps it while it does) are written by the owner until sealed, read by the owner, and by the
+  accessor once released: 404 for anyone else, and `file_count` is the owner's alone (docs/architecture.md, "Files");
+  handover checks every
   sealing (`domain/sealing.ts`: signature, participants, registered keys, hashes, sizes, version) against
   the keys the gateway passes, never keys from the client; `status` and participants never client-writable, no secret material
   ever returned; participants must be distinct and trusted by the owner (trust checked by the gateway,
@@ -168,6 +173,7 @@ If the contract changed, push this repo before the front.
   shared `.env` (`INTERNAL_JWT_SECRET`, Supabase and Clerk keys, `NOTIFIER_URL`). Template: `.env.example`.
   Validated at boot (gateway: `apps/gateway/src/common/validators/env.validator.ts`; others: zod, `config.ts`).
 - `MESSAGING_ENABLED=false` stops a service's background loops; `npm run openapi` sets it.
+- `FILES_S3_*` (handover): the private bucket of the envelopes' files, all five or none; one bucket per database.
 - Deployment (Docker image per service, on one OVHcloud VPS; Oracle Cloud and Railway as alternatives): `docs/deploy.md`.
 
 ## Data changes (Supabase)

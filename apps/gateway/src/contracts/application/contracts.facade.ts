@@ -11,6 +11,7 @@ import type {
   NewContract,
   RegisteredKeyRecord,
   ReleasePackage,
+  ReservedFile,
   SealedMaterial,
   SealRequestBody,
 } from "@lib/contracts";
@@ -153,6 +154,33 @@ export class ContractsFacade {
       };
     }
     return this.detail(me, await this.handover.seal(me, id, request, records));
+  }
+
+  reserveFiles(
+    me: string,
+    id: string,
+    sizes: number[],
+  ): Promise<ReservedFile[]> {
+    return this.handover.reserveFiles(me, id, sizes);
+  }
+
+  putFilePart(
+    me: string,
+    id: string,
+    fileId: string,
+    part: number,
+    bytes: Uint8Array,
+  ): Promise<void> {
+    return this.handover.putFilePart(me, id, fileId, part, bytes);
+  }
+
+  filePart(
+    me: string,
+    id: string,
+    fileId: string,
+    part: number,
+  ): Promise<Uint8Array> {
+    return this.handover.filePart(me, id, fileId, part);
   }
 
   /**

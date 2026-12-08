@@ -5,21 +5,26 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Put,
+  StreamableFile,
 } from "@nestjs/common";
-import type {
-  AuditEvent,
-  ChainVerification,
-  ContractRecord,
-  ReleasePackage,
-  SealedMaterial,
+import {
+  type AuditEvent,
+  type ChainVerification,
+  type ContractRecord,
+  FILE_PART_BYTES,
+  type ReleasePackage,
+  type ReservedFile,
+  type SealedMaterial,
 } from "@lib/contracts";
-import { ForUser } from "@lib/platform";
+import { BinaryBody, ForUser } from "@lib/platform";
 import { ClaimsService } from "../application/claims.service.js";
 import { ContractsService } from "../application/contracts.service.js";
+import { FilesService } from "../application/files.service.js";
 import { SealingService } from "../application/sealing.service.js";
 import type { RegisteredKey } from "../domain/sealing.js";
 import {
@@ -29,6 +34,7 @@ import {
   FileClaimDto,
   NewContractDto,
   RegisteredKeyDto,
+  ReserveFilesDto,
   RevokeDto,
   SealDto,
 } from "./dto/inputs.dto.js";
@@ -54,6 +60,7 @@ export class ContractsController {
     private readonly contracts: ContractsService,
     private readonly sealing: SealingService,
     private readonly claims: ClaimsService,
+    private readonly files: FilesService,
   ) {}
 
   @Get()
@@ -139,7 +146,39 @@ export class ContractsController {
           : null,
       },
       keys,
+      body.file_ids,
     );
+  }
+
+  @Post(":id/files")
+  reserveFiles(
+    @ForUser() me: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() { sizes }: ReserveFilesDto,
+  ): Promise<ReservedFile[]> {
+    return this.files.reserve(me, id, sizes);
+  }
+
+  @Put(":id/files/:fileId/parts/:part")
+  @HttpCode(204)
+  putFilePart(
+    @ForUser() me: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("fileId", ParseUUIDPipe) fileId: string,
+    @Param("part", ParseIntPipe) part: number,
+    @BinaryBody(FILE_PART_BYTES) bytes: Uint8Array,
+  ): Promise<void> {
+    return this.files.putPart(me, id, fileId, part, bytes);
+  }
+
+  @Get(":id/files/:fileId/parts/:part")
+  async filePart(
+    @ForUser() me: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("fileId", ParseUUIDPipe) fileId: string,
+    @Param("part", ParseIntPipe) part: number,
+  ): Promise<StreamableFile> {
+    return new StreamableFile(await this.files.part(me, id, fileId, part));
   }
 
   @Put(":id/manifest-signature")

@@ -9,6 +9,7 @@ import type {
   NewContract,
   RegisteredKeyRecord,
   ReleasePackage,
+  ReservedFile,
   SealedMaterial,
   SealRequestBody,
 } from "@lib/contracts";
@@ -35,6 +36,26 @@ export interface HandoverClient {
     sealing: SealRequestBody,
     keys: RegisteredKeyRecord[],
   ): Promise<ContractRecord>;
+  /** Room for the encrypted files the next sealing adds, in the order of their sizes. */
+  reserveFiles(
+    userId: string,
+    id: string,
+    sizes: number[],
+  ): Promise<ReservedFile[]>;
+  putFilePart(
+    userId: string,
+    id: string,
+    fileId: string,
+    part: number,
+    bytes: Uint8Array,
+  ): Promise<void>;
+  /** For the owner, and for the accessor once released; NotFoundError for anyone else. */
+  filePart(
+    userId: string,
+    id: string,
+    fileId: string,
+    part: number,
+  ): Promise<Uint8Array>;
   /** The owner's ML-DSA-65 signature of the current sealing; `ownerKey`: their current registered keys. */
   countersign(
     userId: string,

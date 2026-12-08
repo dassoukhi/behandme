@@ -101,6 +101,19 @@ export interface ContractEventsTable {
   hash: string;
 }
 
+/** 20261208180000_envelope_files.sql. */
+export interface FilesTable {
+  id: Generated<string>;
+  contract_id: string;
+  owner_id: string;
+  size: number;
+  parts: number;
+  uploaded_parts: Generated<number[]>;
+  created_at: Timestamp;
+  attached_at: ColumnType<Date | null, never, Date>;
+  deleted_at: ColumnType<Date | null, never, Date>;
+}
+
 export interface HandoverDatabase {
   contracts: ContractsTable;
   participants: ParticipantsTable;
@@ -109,4 +122,5 @@ export interface HandoverDatabase {
   key_wraps: KeyWrapsTable;
   claims: ClaimsTable;
   decisions: DecisionsTable;
+  files: FilesTable;
 }

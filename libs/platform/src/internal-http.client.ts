@@ -6,6 +6,7 @@ import {
   NotFoundError,
   UnprocessableError,
 } from "@lib/kernel";
+import { BINARY_TYPE } from "./binary-body.js";
 import { CORRELATION_HEADER } from "./correlation.middleware.js";
 import { signInternalToken } from "./internal-token.js";
 
@@ -23,6 +24,8 @@ export interface InternalHttpOptions {
 }
 
 const RETRYABLE = new Set([502, 503, 504]);
+/** A part of a file is 4 MiB, which the called service passes on to the storage before it answers. */
+const BINARY_TIMEOUT_MS = 30_000;
 
 /**
  * Calls another service's internal API (`/internal/v1/*`) for a user, with a short-lived internal
@@ -39,13 +42,51 @@ export class InternalHttpClient {
     path: string,
     { body, idempotent }: { body?: unknown; idempotent: boolean },
   ): Promise<T> {
-    const {
-      baseUrl,
-      secret,
-      issuer,
-      audience,
-      timeoutMs = 5000,
-    } = this.options;
+    const response = await this.request(userId, method, path, {
+      idempotent,
+      ...(body !== undefined && {
+        body: JSON.stringify(body),
+        contentType: "application/json",
+      }),
+    });
+    return (response.status === 204 ? undefined : await response.json()) as T;
+  }
+
+  /** Sends or receives bytes (a part of a file), with more time than an ordinary call. */
+  async callBinary(
+    userId: string,
+    method: string,
+    path: string,
+    { body, idempotent }: { body?: Uint8Array; idempotent: boolean },
+  ): Promise<Uint8Array> {
+    const response = await this.request(userId, method, path, {
+      idempotent,
+      timeoutMs: BINARY_TIMEOUT_MS,
+      ...(body && { body, contentType: BINARY_TYPE }),
+    });
+    try {
+      return new Uint8Array(await response.arrayBuffer());
+    } catch (error) {
+      // Cut off while the bytes were coming.
+      throw this.unavailable(error);
+    }
+  }
+
+  /** The answer, when it is a success; every other one is thrown. */
+  private async request(
+    userId: string | null,
+    method: string,
+    path: string,
+    call: {
+      body?: string | Uint8Array;
+      contentType?: string;
+      idempotent: boolean;
+      timeoutMs?: number;
+    },
+  ): Promise<Response> {
+    const { baseUrl, secret, issuer, audience } = this.options;
+    const { body, contentType, idempotent } = call;
+    const timeoutMs = call.timeoutMs ?? this.options.timeoutMs ?? 5000;
     const fetchFn = this.options.fetch ?? fetch;
     const attempt = async () =>
       fetchFn(`${baseUrl.replace(/\/$/, "")}/internal/v1${path}`, {
@@ -56,12 +97,12 @@ export class InternalHttpClient {
             audience,
             userId,
           })}`,
-          ...(body !== undefined && { "content-type": "application/json" }),
+          ...(contentType && { "content-type": contentType }),
           ...(currentCorrelationId() && {
             [CORRELATION_HEADER]: currentCorrelationId(),
           }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body as BodyInit | undefined,
         signal: AbortSignal.timeout(timeoutMs),
       });
 
@@ -80,9 +121,7 @@ export class InternalHttpClient {
       }
     }
 
-    if (response.ok) {
-      return (response.status === 204 ? undefined : await response.json()) as T;
-    }
+    if (response.ok) return response;
     const message = await errorMessage(response);
     switch (response.status) {
       case 400:
@@ -95,7 +134,9 @@ export class InternalHttpClient {
         throw new UnprocessableError(message);
       default:
         if (response.status >= 500) throw this.unavailable(message);
-        throw new Error(`${audience} answered ${response.status}: ${message}`);
+        throw new Error(
+          `${this.options.audience} answered ${response.status}: ${message}`,
+        );
     }
   }
 

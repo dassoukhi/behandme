@@ -11,6 +11,7 @@ import {
   type NewContract,
   type RegisteredKeyRecord,
   type ReleasePackage,
+  type ReservedFile,
   type SealedMaterial,
   type SealRequestBody,
 } from "@lib/contracts";
@@ -74,6 +75,32 @@ export class HttpHandoverClient implements HandoverClient {
     return this.http.call<ContractRecord>(userId, "POST", `${path(id)}/seal`, {
       body: { ...sealing, registered_keys: keys },
       idempotent: false,
+    });
+  }
+
+  reserveFiles(userId: string, id: string, sizes: number[]) {
+    return this.http.call<ReservedFile[]>(userId, "POST", `${path(id)}/files`, {
+      body: { sizes },
+      idempotent: false,
+    });
+  }
+
+  async putFilePart(
+    userId: string,
+    id: string,
+    fileId: string,
+    part: number,
+    bytes: Uint8Array,
+  ) {
+    await this.http.callBinary(userId, "PUT", partPath(id, fileId, part), {
+      body: bytes,
+      idempotent: true,
+    });
+  }
+
+  filePart(userId: string, id: string, fileId: string, part: number) {
+    return this.http.callBinary(userId, "GET", partPath(id, fileId, part), {
+      idempotent: true,
     });
   }
 
@@ -197,5 +224,7 @@ export class HttpHandoverClient implements HandoverClient {
 }
 
 const path = (id: string) => `/contracts/${encodeURIComponent(id)}`;
+const partPath = (id: string, fileId: string, part: number) =>
+  `${path(id)}/files/${encodeURIComponent(fileId)}/parts/${part}`;
 const claimPath = (id: string, claimId: string) =>
   `${path(id)}/claims/${encodeURIComponent(claimId)}`;

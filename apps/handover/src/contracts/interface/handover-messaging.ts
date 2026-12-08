@@ -12,6 +12,7 @@ import {
   ClaimDeadlineDue,
   ClaimReminderDue,
   ClaimsDue,
+  FilesPurgeDue,
   on,
   RetentionDue,
   UserDeleted,
@@ -20,6 +21,7 @@ import { systemClock } from "@lib/kernel";
 import { purgeMessagingTables } from "@lib/messaging";
 import { DATABASE, MessagingRuntime } from "@lib/platform";
 import { ClaimsService } from "../application/claims.service.js";
+import { FilesService } from "../application/files.service.js";
 import { HandoverEvents } from "../application/handover-events.js";
 import { HANDOVER_STORES, type HandoverStores } from "../application/ports.js";
 
@@ -36,6 +38,7 @@ export class HandoverMessaging
     @Inject(HANDOVER_STORES) stores: HandoverStores,
     events: HandoverEvents,
     claims: ClaimsService,
+    files: FilesService,
     private readonly config: ConfigService,
   ) {
     const logger = this.logger;
@@ -65,6 +68,10 @@ export class HandoverMessaging
             `Deleted account: ${deleted} drafts deleted, ${revoked} contracts revoked, left ${left} others'`,
           );
         }),
+        on(FilesPurgeDue, async ({ contractId }, _event, tx) => {
+          const erased = await files.purge(stores.bind(tx), contractId);
+          logger.log(`Files erased: ${erased}`);
+        }),
         on(AuditVerifyDue, async (_payload, _event, tx) => {
           const { checked, broken } = await events.verifyAll(
             stores.bind(tx),
@@ -80,7 +87,10 @@ export class HandoverMessaging
             "handover",
             systemClock.now(),
           );
-          logger.log(`Retention: ${purged.processed} processed ids deleted`);
+          const erased = await files.retention(stores.bind(tx), logger);
+          logger.log(
+            `Retention: ${purged.processed} processed ids deleted, ${erased} files erased`,
+          );
         }),
       ]),
     });
